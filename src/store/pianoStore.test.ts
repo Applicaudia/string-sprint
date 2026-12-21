@@ -144,13 +144,15 @@ describe('usePianoStore stretch presets', () => {
     6.3, 7.0, 7.7, 8.4, 9.2, 10.0, 10.9, 11.8,
   ];
 
-  const expectAllKeysMatchTable = (expected: readonly number[]) => {
+  // Compares keys positionally against an explicit 100-value sequence:
+  // keys are generated ascending from MIDI 9, so key i maps to sequence
+  // slot i — no re-derivation of the store's clamp formula here.
+  const expectAllKeysMatchTable = (expected88: readonly number[]) => {
     const { keys } = usePianoStore.getState();
     expect(keys).toHaveLength(NUM_KEYS);
-    for (const k of keys) {
-      // Sub-A0 keys (MIDI 9..20) read the table's first value (A0's offset).
-      const idx = Math.max(0, k.midiNote - 21);
-      expect(k.centsOffset).toBeCloseTo(expected[idx], 6);
+    const expected = [...Array(12).fill(expected88[0]), ...expected88];
+    for (let i = 0; i < keys.length; i++) {
+      expect(keys[i].centsOffset).toBeCloseTo(expected[i], 6);
     }
   };
 
@@ -268,6 +270,9 @@ describe('usePianoStore stretch presets', () => {
   it('stopTuningSim zeroes offsets and resets the preset field', () => {
     usePianoStore.getState().applyStretchPreset('petersonCngd');
     usePianoStore.getState().startTuningSim();
+    // startTuningSim randomizes offsets, so the label must clear immediately,
+    // not only after the sim stops.
+    expect(usePianoStore.getState().appliedStretchPreset).toBe('none');
     usePianoStore.getState().stopTuningSim();
     expect(usePianoStore.getState().appliedStretchPreset).toBe('none');
     for (const k of usePianoStore.getState().keys) {
