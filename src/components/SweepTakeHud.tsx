@@ -3,6 +3,7 @@ import { usePianoStore } from '@/store/pianoStore';
 import { SWEEP_CONFIG } from '@/types';
 import { sweepMidis } from '@/audio/sweepSequencer';
 import { midiToNoteName } from '@/model/pianoNotes';
+import { getStretchPreset } from '@/tuning/referenceStretches';
 
 const TICK_MS = 250;
 const RING_SIZE = 120;
@@ -45,6 +46,7 @@ export default function SweepTakeHud({ onAbort }: SweepTakeHudProps) {
   const sweepPhaseChangedAt = usePianoStore((s) => s.sweepPhaseChangedAt);
   const keys = usePianoStore((s) => s.keys);
   const sweepRange = usePianoStore((s) => s.sweepRange);
+  const sweepStretchPreset = usePianoStore((s) => s.sweepStretchPreset);
 
   // The take walks this list (same derivation as the sequencer start path), so
   // the progress text and ETA always match the key model and selected range.
@@ -147,6 +149,10 @@ export default function SweepTakeHud({ onAbort }: SweepTakeHudProps) {
   }
 
   const noteName = sweepMidi !== null ? midiToNoteName(sweepMidi) : '';
+  // Reference stretch suffix (e.g. "· Peterson STGD") shown only when a preset
+  // is active; 'none' adds nothing to the base take/ETA line.
+  const stretchLabel =
+    sweepStretchPreset === 'none' ? '' : getStretchPreset(sweepStretchPreset).label;
   const nextNoteName =
     sweepNoteIndex + 1 < totalNotes ? midiToNoteName(midis[sweepNoteIndex + 1]) : '';
 
@@ -159,6 +165,7 @@ export default function SweepTakeHud({ onAbort }: SweepTakeHudProps) {
   const elapsedSeconds =
     sweepStartedAt !== null ? Math.max(0, (now - sweepStartedAt) / 1000) : 0;
   const remainingSeconds = Math.max(0, totalSeconds - elapsedSeconds);
+  const takeMetaText = `TAKE ${sweepNoteIndex + 1} / ${totalNotes} · ${formatRemaining(remainingSeconds)}`;
 
   const ringVisible = sweepPhase === 'holding' || sweepPhase === 'gapping';
 
@@ -195,7 +202,7 @@ export default function SweepTakeHud({ onAbort }: SweepTakeHudProps) {
         {sweepPhase === 'gapping' && nextNoteName !== '' && <div>Next: {nextNoteName}</div>}
       </div>
       <div className="sweep-hud-meta" role="timer">
-        {`TAKE ${sweepNoteIndex + 1} / ${totalNotes} · ${formatRemaining(remainingSeconds)}`}
+        {`${takeMetaText}${stretchLabel !== '' ? ` · ${stretchLabel}` : ''}`}
       </div>
       <div aria-live="polite" style={srOnlyStyle}>
         {sweepPhase === 'holding' ? `${noteName}, note ${sweepNoteIndex + 1} of ${totalNotes}` : ''}
