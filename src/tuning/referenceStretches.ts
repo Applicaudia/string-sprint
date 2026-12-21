@@ -1,3 +1,4 @@
+import { MIDI_A0 } from '@/types';
 import { RAILSBACK_A0_C8 } from '@/tuning/stretchTargets';
 
 // ---------------------------------------------------------------------------
@@ -9,9 +10,9 @@ import { RAILSBACK_A0_C8 } from '@/tuning/stretchTargets';
 // there; shipped here as numeric literals. Tables are VERBATIM — no A4
 // normalization (e.g. SPNT A4 = +4.0¢ is the published value).
 //
-// Sub-A0 handling: NO plateau is baked into these tables. Consumers clamp
-// the index (`Math.max(0, midi - MIDI_A0)`), so sub-A0 keys naturally read
-// A0's offset.
+// Sub-A0 handling: NO plateau is baked into these tables —
+// presetCentsForMidi() clamps the index, so sub-A0 keys (MIDI 9..20)
+// naturally read A0's offset.
 // ---------------------------------------------------------------------------
 
 export type StretchPresetId =
@@ -177,4 +178,11 @@ export function getStretchPreset(id: StretchPresetId): StretchPreset {
     throw new Error(`Unknown stretch preset: ${id}`);
   }
   return preset;
+}
+
+/** Offset (cents) for one MIDI note under a preset. Sub-A0 keys (MIDI 9..20)
+ *  clamp to index 0 and read A0's offset — the tables carry no plateau; the
+ *  index convention is `Math.max(0, midi - MIDI_A0)`. */
+export function presetCentsForMidi(preset: StretchPreset, midi: number): number {
+  return preset.cents[Math.max(0, midi - MIDI_A0)];
 }

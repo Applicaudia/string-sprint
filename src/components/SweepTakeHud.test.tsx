@@ -12,7 +12,7 @@ const META_WITH_LABEL_PATTERN = (label: string) =>
 describe('SweepTakeHud reference stretch meta line', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    usePianoStore.setState({ sweepPhase: 'holding', sweepStretchPreset: 'none' });
+    usePianoStore.setState({ sweepPhase: 'holding', appliedStretchPreset: 'none' });
   });
 
   it('shows the base take/ETA line with no stretch suffix when the preset is none', () => {
@@ -25,7 +25,7 @@ describe('SweepTakeHud reference stretch meta line', () => {
   });
 
   it('appends the active preset label after the base meta when a preset is active', () => {
-    usePianoStore.setState({ sweepStretchPreset: 'railsback' });
+    usePianoStore.setState({ appliedStretchPreset: 'railsback' });
     render(<SweepTakeHud onAbort={() => {}} />);
 
     const meta = screen.getByRole('timer');
@@ -39,7 +39,7 @@ describe('SweepTakeHud reference stretch meta line', () => {
 
   it('matches the label exactly, including Peterson multi-word labels', () => {
     const preset = getStretchPreset('petersonStgd');
-    usePianoStore.setState({ sweepStretchPreset: 'petersonStgd' });
+    usePianoStore.setState({ appliedStretchPreset: 'petersonStgd' });
     render(<SweepTakeHud onAbort={() => {}} />);
 
     expect(screen.getByRole('timer').textContent).toMatch(
@@ -52,7 +52,7 @@ describe('SweepTakeHud reference stretch meta line', () => {
   });
 
   it('follows preset changes while the HUD is open (suffix swaps with the store)', () => {
-    usePianoStore.setState({ sweepStretchPreset: 'railsback' });
+    usePianoStore.setState({ appliedStretchPreset: 'railsback' });
     render(<SweepTakeHud onAbort={() => {}} />);
 
     const railsbackLabel = getStretchPreset('railsback').label;
@@ -60,7 +60,7 @@ describe('SweepTakeHud reference stretch meta line', () => {
     expect(screen.getByRole('timer').textContent).toContain(railsbackLabel);
 
     act(() => {
-      usePianoStore.setState({ sweepStretchPreset: 'petersonAvrg' });
+      usePianoStore.setState({ appliedStretchPreset: 'petersonAvrg' });
     });
 
     const meta = screen.getByRole('timer').textContent ?? '';

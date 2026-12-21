@@ -46,7 +46,7 @@ export default function SweepTakeHud({ onAbort }: SweepTakeHudProps) {
   const sweepPhaseChangedAt = usePianoStore((s) => s.sweepPhaseChangedAt);
   const keys = usePianoStore((s) => s.keys);
   const sweepRange = usePianoStore((s) => s.sweepRange);
-  const sweepStretchPreset = usePianoStore((s) => s.sweepStretchPreset);
+  const appliedStretchPreset = usePianoStore((s) => s.appliedStretchPreset);
 
   // The take walks this list (same derivation as the sequencer start path), so
   // the progress text and ETA always match the key model and selected range.
@@ -152,7 +152,7 @@ export default function SweepTakeHud({ onAbort }: SweepTakeHudProps) {
   // Reference stretch suffix (e.g. "· Peterson STGD") shown only when a preset
   // is active; 'none' adds nothing to the base take/ETA line.
   const stretchLabel =
-    sweepStretchPreset === 'none' ? '' : getStretchPreset(sweepStretchPreset).label;
+    appliedStretchPreset === 'none' ? '' : getStretchPreset(appliedStretchPreset).label;
   const nextNoteName =
     sweepNoteIndex + 1 < totalNotes ? midiToNoteName(midis[sweepNoteIndex + 1]) : '';
 

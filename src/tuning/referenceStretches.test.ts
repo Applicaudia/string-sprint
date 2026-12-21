@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   STRETCH_PRESETS,
   getStretchPreset,
+  presetCentsForMidi,
   type StretchPresetId,
 } from '@/tuning/referenceStretches';
 import { RAILSBACK_A0_C8 } from '@/tuning/stretchTargets';
@@ -102,6 +103,23 @@ describe('getStretchPreset', () => {
 
   it('throws on an unknown id', () => {
     expect(() => getStretchPreset('nope' as StretchPresetId)).toThrow();
+  });
+});
+
+describe('presetCentsForMidi', () => {
+  it('maps midi to table index (A4 = 48, C8 = 87)', () => {
+    const cngd = getStretchPreset('petersonCngd');
+    expect(presetCentsForMidi(cngd, 21)).toBe(-6.5);
+    expect(presetCentsForMidi(cngd, 69)).toBe(0);
+    expect(presetCentsForMidi(cngd, 108)).toBe(11.8); // index 87
+  });
+
+  it("clamps sub-A0 midi (9, 20) to A0's offset", () => {
+    const spnt = getStretchPreset('petersonSpnt');
+    const a0 = spnt.cents[0];
+    expect(a0).toBe(-44.7);
+    expect(presetCentsForMidi(spnt, 9)).toBe(a0);
+    expect(presetCentsForMidi(spnt, 20)).toBe(a0);
   });
 });
 

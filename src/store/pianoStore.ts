@@ -2,7 +2,6 @@ import { create } from 'zustand';
 import {
   PianoKey,
   ToneConfig,
-  MIDI_A0,
   PianoProfileName,
   RigaudParams,
   TuningSimPhase,
@@ -21,7 +20,11 @@ import type { HelpSectionId } from '@/components/helpContent';
 import { generateProfile, DEFAULT_RIGAUD_PARAMS } from '@/bCoefficients/rigaud';
 import { generateKeys, midiToFreq, keyIndexOf } from '@/model/pianoNotes';
 import { computeTargets, computeResults } from '@/tuning/stretchTargets';
-import { getStretchPreset, type StretchPresetId } from '@/tuning/referenceStretches';
+import {
+  getStretchPreset,
+  presetCentsForMidi,
+  type StretchPresetId,
+} from '@/tuning/referenceStretches';
 
 // ---------------------------------------------------------------------------
 // State shape
@@ -83,8 +86,9 @@ interface PianoState {
   /** Wall-clock ms timestamp of the last take-state change. */
   sweepPhaseChangedAt: number | null;
 
-  /** Reference stretch preset currently applied to key centsOffsets. */
-  sweepStretchPreset: StretchPresetId;
+  /** Stretch preset currently applied to key centsOffsets (global key-offset
+   *  state — reset by tuning-sim actions, not owned by the sweep). */
+  appliedStretchPreset: StretchPresetId;
 }
 
 const DEFAULT_STRETCH_STRATEGY: StretchStrategy = { kind: 'equal' };
@@ -120,7 +124,7 @@ const DEFAULT_PIANO_STATE: PianoState = {
   sweepRange: 'standard88',
   sweepStartedAt: null,
   sweepPhaseChangedAt: null,
-  sweepStretchPreset: 'none',
+  appliedStretchPreset: 'none',
 };
 
 // ---------------------------------------------------------------------------
@@ -163,6 +167,17 @@ interface PianoActions {
 }
 
 type PianoStore = PianoState & PianoActions;
+
+// ---------------------------------------------------------------------------
+// Selector: are the key offsets owned by a running take or the tuning sim?
+// ---------------------------------------------------------------------------
+
+/** True while a sweep take runs or the tuning sim owns the key offsets.
+ *  Shared by the offset-editing store guards and the UI disabled states so
+ *  controls and actions can never disagree. */
+export function isOffsetEditingLocked(s: PianoState): boolean {
+  return s.sweepPhase !== 'idle' || s.tuningSimPhase !== 'idle';
+}
 
 // ---------------------------------------------------------------------------
 // Helper: regenerate keys preserving centsOffsets
@@ -366,6 +381,8 @@ export const usePianoStore = create<PianoStore>()((set, get) => ({
       tuningSimResults: null,
       tuningSimCompleted: new Set(),
       tuningSimTargetMidi: null,
+      // Sim randomizes all offsets, so any preset attribution is stale.
+      appliedStretchPreset: 'none',
       keys: nextKeys,
     });
   },
@@ -381,7 +398,7 @@ export const usePianoStore = create<PianoStore>()((set, get) => ({
       tuningSimCompleted: new Set(),
       tuningSimTargetMidi: null,
       keys: nextKeys,
-      sweepStretchPreset: 'none',
+      appliedStretchPreset: 'none',
     });
   },
 
@@ -436,7 +453,7 @@ export const usePianoStore = create<PianoStore>()((set, get) => ({
   resetTuning: () => {
     const { keys } = get();
     const nextKeys = keys.map((k) => ({ ...k, centsOffset: 0 }));
-    set({ keys: nextKeys, sweepStretchPreset: 'none' });
+    set({ keys: nextKeys, appliedStretchPreset: 'none' });
   },
 
   setReferenceFreq: (freq: number) => {
@@ -506,18 +523,16 @@ export const usePianoStore = create<PianoStore>()((set, get) => ({
   // ---------------------------------------------------------------------------
 
   applyStretchPreset: (id: StretchPresetId) => {
-    const { keys, sweepPhase, tuningSimPhase } = get();
+    const { keys } = get();
     // Frozen while a sweep take runs or the tuning sim owns the offsets.
-    if (sweepPhase !== 'idle' || tuningSimPhase !== 'idle') return;
+    if (isOffsetEditingLocked(get())) return;
     const preset = getStretchPreset(id);
-    // Sub-A0 keys (MIDI 9..20) clamp to index 0, so they read A0's offset —
-    // matches the preset convention (no plateau arrays in the tables).
     const nextKeys = keys.map((k) => ({
       ...k,
-      centsOffset: preset.cents[Math.max(0, k.midiNote - MIDI_A0)],
+      centsOffset: presetCentsForMidi(preset, k.midiNote),
     }));
     // One atomic set: offsets + label move together, and re-applying the same
     // id deliberately rewrites offsets (manual edits between applies).
-    set({ keys: nextKeys, sweepStretchPreset: id });
+    set({ keys: nextKeys, appliedStretchPreset: id });
   },
 }));

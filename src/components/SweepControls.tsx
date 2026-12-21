@@ -1,4 +1,4 @@
-import { usePianoStore } from '@/store/pianoStore';
+import { isOffsetEditingLocked, usePianoStore } from '@/store/pianoStore';
 import { isSweepRange, SWEEP_CONFIG } from '@/types';
 import { sweepMidis } from '@/audio/sweepSequencer';
 import { STRETCH_PRESETS } from '@/tuning/referenceStretches';
@@ -11,13 +11,17 @@ interface SweepControlsProps {
  *  BasslineControls bar. Durations, key range, and stretch preset are frozen
  *  for the whole take (the store actions are no-ops while a take runs) — the
  *  controls disable and the slider values gain a "(locked)" suffix so the
- *  state is not colour-only. */
+ *  state is not colour-only. Stretch is additionally locked while the tuning
+ *  sim owns the offsets (its apply action is a no-op then too). */
 export default function SweepControls({ onStart }: SweepControlsProps) {
   const sweepPhase = usePianoStore((s) => s.sweepPhase);
   const sweepNoteDuration = usePianoStore((s) => s.sweepNoteDuration);
   const sweepPauseDuration = usePianoStore((s) => s.sweepPauseDuration);
   const sweepRange = usePianoStore((s) => s.sweepRange);
-  const sweepStretchPreset = usePianoStore((s) => s.sweepStretchPreset);
+  const appliedStretchPreset = usePianoStore((s) => s.appliedStretchPreset);
+  // Stretch writes key offsets, which the tuning sim owns — same lock as the
+  // store guard. Range is legal during a sim by design and keeps its own lock.
+  const stretchLocked = usePianoStore(isOffsetEditingLocked);
   const setSweepNoteDuration = usePianoStore((s) => s.setSweepNoteDuration);
   const setSweepPauseDuration = usePianoStore((s) => s.setSweepPauseDuration);
   const setSweepRange = usePianoStore((s) => s.setSweepRange);
@@ -104,12 +108,12 @@ export default function SweepControls({ onStart }: SweepControlsProps) {
       >
         <span style={{ opacity: 0.6 }}>Stretch</span>
         <select
-          value={sweepStretchPreset}
+          value={appliedStretchPreset}
           onChange={(e) => {
             const preset = STRETCH_PRESETS.find((p) => p.id === e.target.value);
             if (preset) applyStretchPreset(preset.id);
           }}
-          disabled={locked}
+          disabled={stretchLocked}
           aria-label="Reference stretch"
           style={{ fontSize: 12, padding: '2px 4px' }}
         >

@@ -17,7 +17,7 @@ describe('SweepControls', () => {
       sweepNoteDuration: SWEEP_CONFIG.DEFAULT_DURATION_S,
       sweepPauseDuration: SWEEP_CONFIG.DEFAULT_PAUSE_S,
       sweepRange: 'standard88',
-      sweepStretchPreset: 'none',
+      appliedStretchPreset: 'none',
       setSweepNoteDuration: realSetSweepNoteDuration,
       setSweepPauseDuration: realSetSweepPauseDuration,
       setSweepRange: realSetSweepRange,
@@ -214,7 +214,7 @@ describe('SweepControls', () => {
     expect(stretch).toHaveValue('none');
 
     act(() => {
-      usePianoStore.setState({ sweepStretchPreset: 'railsback' });
+      usePianoStore.setState({ appliedStretchPreset: 'railsback' });
     });
     expect(stretch).toHaveValue('railsback');
   });
@@ -247,5 +247,21 @@ describe('SweepControls', () => {
     });
 
     expect(stretch).toBeEnabled();
+  });
+
+  it('locks the stretch select while the tuning sim owns the offsets, but not the range select', () => {
+    usePianoStore.setState({ tuningSimPhase: 'playing' });
+    render(<SweepControls onStart={() => {}} />);
+
+    // Applying a preset is a silent no-op during the sim, so the select locks.
+    expect(screen.getByRole('combobox', { name: 'Reference stretch' })).toBeDisabled();
+    // Range changes are legal during a sim by design — untouched behavior.
+    expect(screen.getByRole('combobox', { name: 'Sweep range' })).toBeEnabled();
+
+    act(() => {
+      usePianoStore.setState({ tuningSimPhase: 'idle' });
+    });
+
+    expect(screen.getByRole('combobox', { name: 'Reference stretch' })).toBeEnabled();
   });
 });
