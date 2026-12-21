@@ -19,7 +19,7 @@ import {
 // Sub-A0 keys (MIDI 9-20) hold the A0 deviation as a plateau — no invented data.
 // ---------------------------------------------------------------------------
 
-const RAILSBACK_A0_C8: readonly number[] = [
+export const RAILSBACK_A0_C8: readonly number[] = [
   // A0 (MIDI 21) through C8 (MIDI 108)
   // Based on Railsback (1938), Martin & Ward (1961) published measurements,
   // and Schuck & Young (1943) inharmonicity analysis.

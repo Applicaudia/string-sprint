@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import SweepControls from './SweepControls';
 import { usePianoStore } from '@/store/pianoStore';
 import { SWEEP_CONFIG } from '@/types';
+import { STRETCH_PRESETS } from '@/tuning/referenceStretches';
 
 const realSetSweepNoteDuration = usePianoStore.getState().setSweepNoteDuration;
 const realSetSweepPauseDuration = usePianoStore.getState().setSweepPauseDuration;
 const realSetSweepRange = usePianoStore.getState().setSweepRange;
+const realApplyStretchPreset = usePianoStore.getState().applyStretchPreset;
 
 describe('SweepControls', () => {
   beforeEach(() => {
@@ -15,9 +17,11 @@ describe('SweepControls', () => {
       sweepNoteDuration: SWEEP_CONFIG.DEFAULT_DURATION_S,
       sweepPauseDuration: SWEEP_CONFIG.DEFAULT_PAUSE_S,
       sweepRange: 'standard88',
+      appliedStretchPreset: 'none',
       setSweepNoteDuration: realSetSweepNoteDuration,
       setSweepPauseDuration: realSetSweepPauseDuration,
       setSweepRange: realSetSweepRange,
+      applyStretchPreset: realApplyStretchPreset,
     });
   });
 
@@ -182,5 +186,82 @@ describe('SweepControls', () => {
     render(<SweepControls onStart={() => {}} />);
 
     expect(screen.getByRole('combobox', { name: 'Sweep range' })).toBeDisabled();
+  });
+
+  it('renders the stretch select after the range select with every preset option in order', () => {
+    render(<SweepControls onStart={() => {}} />);
+
+    const stretch = screen.getByRole('combobox', { name: 'Reference stretch' });
+    expect(stretch).toBeInTheDocument();
+
+    const selects = screen.getAllByRole('combobox');
+    expect(selects.indexOf(stretch)).toBeGreaterThan(
+      selects.indexOf(screen.getByRole('combobox', { name: 'Sweep range' })),
+    );
+
+    const options = within(stretch).getAllByRole('option');
+    expect(options).toHaveLength(STRETCH_PRESETS.length);
+    options.forEach((option, i) => {
+      expect(option).toHaveValue(STRETCH_PRESETS[i].id);
+      expect(option).toHaveTextContent(STRETCH_PRESETS[i].label);
+    });
+  });
+
+  it('defaults the stretch preset to none and is controlled by the store', () => {
+    render(<SweepControls onStart={() => {}} />);
+
+    const stretch = screen.getByRole('combobox', { name: 'Reference stretch' });
+    expect(stretch).toHaveValue('none');
+
+    act(() => {
+      usePianoStore.setState({ appliedStretchPreset: 'railsback' });
+    });
+    expect(stretch).toHaveValue('railsback');
+  });
+
+  it('applies the chosen stretch preset through the store action', () => {
+    const applyStretchPreset = vi.fn();
+    usePianoStore.setState({ applyStretchPreset });
+    render(<SweepControls onStart={() => {}} />);
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Reference stretch' }), {
+      target: { value: 'petersonStgd' },
+    });
+
+    expect(applyStretchPreset).toHaveBeenCalledTimes(1);
+    expect(applyStretchPreset).toHaveBeenCalledWith('petersonStgd');
+  });
+
+  it('locks the stretch select while a take is running and unlocks at idle', () => {
+    usePianoStore.setState({ sweepPhase: 'holding' });
+    render(<SweepControls onStart={() => {}} />);
+
+    const stretch = screen.getByRole('combobox', { name: 'Reference stretch' });
+    expect(stretch).toBeDisabled();
+    // The stretch label carries no "(locked)" suffix — the Range select it
+    // mirrors doesn't either; only the slider values do.
+    expect(screen.getByText('Stretch').textContent).not.toContain('(locked)');
+
+    act(() => {
+      usePianoStore.setState({ sweepPhase: 'idle' });
+    });
+
+    expect(stretch).toBeEnabled();
+  });
+
+  it('locks the stretch select while the tuning sim owns the offsets, but not the range select', () => {
+    usePianoStore.setState({ tuningSimPhase: 'playing' });
+    render(<SweepControls onStart={() => {}} />);
+
+    // Applying a preset is a silent no-op during the sim, so the select locks.
+    expect(screen.getByRole('combobox', { name: 'Reference stretch' })).toBeDisabled();
+    // Range changes are legal during a sim by design — untouched behavior.
+    expect(screen.getByRole('combobox', { name: 'Sweep range' })).toBeEnabled();
+
+    act(() => {
+      usePianoStore.setState({ tuningSimPhase: 'idle' });
+    });
+
+    expect(screen.getByRole('combobox', { name: 'Reference stretch' })).toBeEnabled();
   });
 });
