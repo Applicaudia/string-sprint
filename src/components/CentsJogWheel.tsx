@@ -26,6 +26,7 @@ export default function CentsJogWheel() {
   const [isDragging, setIsDragging] = useState(false);
 
   const inertiaCentsRef = useRef(currentCents);
+  const retriggerTimeoutRef = useRef(0);
 
   const dragRef = useRef({
     startX: 0,
@@ -35,6 +36,8 @@ export default function CentsJogWheel() {
     lastTime: 0,
     animFrame: 0,
   });
+  /** Detaches the window-level mouse drag listeners, or null when none attached. */
+  const detachWindowDragRef = useRef<(() => void) | null>(null);
 
   // Sync local state when key changes externally
   useEffect(() => {
@@ -74,6 +77,13 @@ export default function CentsJogWheel() {
 
   const runInertia = useCallback(() => {
     const d = dragRef.current;
+    // A take that started after this frame was scheduled owns the store —
+    // stop animating instead of changing cents mid-take.
+    if (usePianoStore.getState().sweepPhase !== 'idle') {
+      d.animFrame = 0;
+      setIsDragging(false);
+      return;
+    }
     d.velocity *= FRICTION;
     if (Math.abs(d.velocity) < 0.05) {
       d.animFrame = 0;
@@ -104,6 +114,10 @@ export default function CentsJogWheel() {
 
   const handleDragMove = useCallback(
     (clientX: number) => {
+      // A sweep take owns the store — window-level drag listeners can still be
+      // attached from a drag that was live when the take started (they are only
+      // detached on pointerup/unmount). Movement during a take is a no-op.
+      if (usePianoStore.getState().sweepPhase !== 'idle') return;
       const d = dragRef.current;
       const dx = clientX - d.startX;
       const now = performance.now();
@@ -124,6 +138,9 @@ export default function CentsJogWheel() {
   );
 
   const handleDragEnd = useCallback(() => {
+    // Pointerup during a take must not schedule inertia or flip isDragging;
+    // the guard also covers the window-level listeners on their way out.
+    if (usePianoStore.getState().sweepPhase !== 'idle') return;
     const d = dragRef.current;
     if (Math.abs(d.velocity) > 0.5) {
       d.animFrame = requestAnimationFrame(runInertia);
@@ -132,9 +149,31 @@ export default function CentsJogWheel() {
     }
   }, [runInertia]);
 
-  useEffect(() => {
-    return () => stopInertia();
+  // Cancel everything deferred: inertia rAF + pending retrigger timeout, plus
+  // any active drag (isDragging state and its window-level mouse listeners —
+  // otherwise continued pointer movement would keep calling commitCents()
+  // during the recording). Used on unmount and whenever a sweep take starts.
+  const cancelPendingWork = useCallback(() => {
+    stopInertia();
+    setIsDragging(false);
+    detachWindowDragRef.current?.();
+    if (retriggerTimeoutRef.current) {
+      window.clearTimeout(retriggerTimeoutRef.current);
+      retriggerTimeoutRef.current = 0;
+    }
   }, [stopInertia]);
+
+  useEffect(() => {
+    return () => cancelPendingWork();
+  }, [cancelPendingWork]);
+
+  // Keyboard/drag guard cleanup: when a take starts, cancel work that was
+  // already scheduled while idle — a pending ~20 ms retrigger must not fire
+  // into the countdown, and inertia must not keep changing cents.
+  const sweepPhase = usePianoStore((s) => s.sweepPhase);
+  useEffect(() => {
+    if (sweepPhase !== 'idle') cancelPendingWork();
+  }, [sweepPhase, cancelPendingWork]);
 
   const onTouchStart = useCallback(
     (e: React.TouchEvent) => {
@@ -162,10 +201,18 @@ export default function CentsJogWheel() {
       handleDragStart(e.clientX);
       const onMouseMove = (ev: MouseEvent) => handleDragMove(ev.clientX);
       const onMouseUp = () => {
+        detachWindowDragRef.current = null;
         handleDragEnd();
+        detach();
+      };
+      const detach = () => {
+        detachWindowDragRef.current = null;
         window.removeEventListener('mousemove', onMouseMove);
         window.removeEventListener('mouseup', onMouseUp);
       };
+      // Registered so cancelPendingWork (sweep start / unmount) can detach
+      // them even if pointerup never arrives.
+      detachWindowDragRef.current = detach;
       window.addEventListener('mousemove', onMouseMove);
       window.addEventListener('mouseup', onMouseUp);
     },
@@ -187,7 +234,15 @@ export default function CentsJogWheel() {
       if (selectedKeyId !== null) {
         stopNote(selectedKeyId);
         // Small delay so the engine processes stop before play
-        setTimeout(() => playNote(selectedKeyId), 20);
+        if (retriggerTimeoutRef.current) {
+          window.clearTimeout(retriggerTimeoutRef.current);
+        }
+        retriggerTimeoutRef.current = window.setTimeout(() => {
+          retriggerTimeoutRef.current = 0;
+          // Deferred retrigger may fire after a take started — drop it.
+          if (usePianoStore.getState().sweepPhase !== 'idle') return;
+          playNote(selectedKeyId);
+        }, 20);
       }
     },
     [currentCents, commitCents, stopInertia, selectedKeyId, playNote, stopNote],
@@ -200,6 +255,10 @@ export default function CentsJogWheel() {
   // Keyboard shortcuts: q/a = ±1¢, w/s = ±0.1¢, e/d = ±0.01¢
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
+      // During a sweep take the monophonic store is owned by the sweep
+      // sequencer — retriggering/changing the selected key here would corrupt
+      // the recording. Read via getState so the guard costs no re-render.
+      if (usePianoStore.getState().sweepPhase !== 'idle') return;
       if (selectedKeyId === null) return;
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
       switch (e.key.toLowerCase()) {

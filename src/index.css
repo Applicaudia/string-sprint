@@ -228,3 +228,145 @@ html, body, #root {
     display: none !important;
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* Sweep take (88-key sequential player)                               */
+/* ------------------------------------------------------------------ */
+
+.sweep-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  background-color: var(--color-surface);
+  border-top: 1px solid var(--color-text-dim);
+}
+
+#fakepiano-app.sweep-guard-active {
+  pointer-events: none;
+}
+
+.sweep-hud {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: rgba(18, 18, 18, 0.96);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.sweep-hud-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  min-width: 260px;
+  text-align: center;
+}
+
+.sweep-hud-note {
+  font-size: clamp(72px, 18vw, 200px);
+  font-weight: 700;
+  color: var(--color-accent);
+  line-height: 1;
+  letter-spacing: 0.02em;
+}
+
+.sweep-hud-countdown {
+  font-size: clamp(72px, 18vw, 200px);
+  font-weight: 700;
+  color: var(--color-text-dim);
+  line-height: 1;
+  letter-spacing: 0.02em;
+}
+
+.sweep-hud-ring {
+  width: 120px;
+  height: 120px;
+  transform: rotate(-90deg);
+  /* Component sets stroke-dasharray/dashoffset + per-note animation duration. */
+}
+
+.sweep-hud-ring circle {
+  fill: none;
+  stroke: var(--color-accent);
+  /* Must match RING_STROKE_WIDTH in SweepTakeHud.tsx (drives the ring radius). */
+  stroke-width: 8;
+  stroke-linecap: round;
+  animation: sweep-ring-fill var(--sweep-ring-duration, 1s) linear forwards;
+}
+
+@keyframes sweep-ring-fill {
+  from {
+    stroke-dashoffset: var(--sweep-ring-circ);
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.sweep-hud-meta {
+  font-size: 14px;
+  color: var(--color-text-dim);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.08em;
+}
+
+.sweep-hud-abort {
+  position: absolute;
+  bottom: calc(24px + var(--safe-area-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 14px 32px;
+  border-radius: 8px;
+  border: 1px solid var(--color-destructive);
+  background: transparent;
+  color: var(--color-destructive);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  font-family: inherit;
+  cursor: pointer;
+  overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: none;
+}
+
+.sweep-hud-abort-fill {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 0%;
+  background: rgba(211, 47, 47, 0.25);
+  pointer-events: none;
+  /* Duration must match SWEEP_CONFIG.ABORT_HOLD_MS (1000 ms) in src/types/index.ts.
+     SweepTakeHud creates this element on hold start ({holding && ...}) and removes
+     it on cancel/complete, so the element is fresh per hold and the animation
+     restarts each time. Deliberately NOT disabled under prefers-reduced-motion:
+     the fill communicates hold progress (state, not decorative motion). */
+  animation: sweep-abort-fill 1s linear forwards;
+}
+
+@keyframes sweep-abort-fill {
+  from {
+    width: 0%;
+  }
+  to {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* No fill animation: the holding ring renders fully drawn via its static
+     dashoffset, the gapping ring stays empty. The abort-hold fill keeps its
+     width animation (see .sweep-hud-abort-fill above) — it is progress
+     feedback, not decoration. */
+  .sweep-hud-ring circle {
+    animation: none !important;
+  }
+}

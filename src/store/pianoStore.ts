@@ -12,6 +12,8 @@ import {
   MIDI_A0,
   NUM_KEYS,
   TUNING_SIM_CENTS_RANGE,
+  SweepPhase,
+  SWEEP_CONFIG,
 } from '@/types';
 import { PIANO_B_PROFILES } from '@/bCoefficients/profiles';
 import type { HelpSectionId } from '@/components/helpContent';
@@ -63,6 +65,19 @@ interface PianoState {
   isBCurveEditorOpen: boolean;
   isHelpOpen: boolean;
   helpInitialSection: HelpSectionId | null;
+
+  // Sweep take (88-key sequential player)
+  sweepPhase: SweepPhase;
+  /** MIDI note currently sounding in the take (null when none). */
+  sweepMidi: number | null;
+  /** 0-based index of the note the take is on (0..87). */
+  sweepNoteIndex: number;
+  sweepNoteDuration: number;
+  sweepPauseDuration: number;
+  /** Wall-clock ms timestamp of take start (drift-immune ETA source). */
+  sweepStartedAt: number | null;
+  /** Wall-clock ms timestamp of the last take-state change. */
+  sweepPhaseChangedAt: number | null;
 }
 
 const DEFAULT_STRETCH_STRATEGY: StretchStrategy = { kind: 'equal' };
@@ -90,6 +105,13 @@ const DEFAULT_PIANO_STATE: PianoState = {
   isBCurveEditorOpen: false,
   isHelpOpen: false,
   helpInitialSection: null,
+  sweepPhase: 'idle',
+  sweepMidi: null,
+  sweepNoteIndex: 0,
+  sweepNoteDuration: SWEEP_CONFIG.DEFAULT_DURATION_S,
+  sweepPauseDuration: SWEEP_CONFIG.DEFAULT_PAUSE_S,
+  sweepStartedAt: null,
+  sweepPhaseChangedAt: null,
 };
 
 // ---------------------------------------------------------------------------
@@ -122,6 +144,11 @@ interface PianoActions {
   setTuningSimTarget: (midi: number) => void;
   resetTuning: () => void;
   setReferenceFreq: (freq: number) => void;
+  setSweepNoteDuration: (s: number) => void;
+  setSweepPauseDuration: (s: number) => void;
+  setSweepTakeState: (state: { phase: SweepPhase; midi: number | null; noteIndex: number }) => void;
+  beginSweepTake: () => void;
+  resetSweepTake: () => void;
 }
 
 type PianoStore = PianoState & PianoActions;
@@ -390,6 +417,52 @@ export const usePianoStore = create<PianoStore>()((set, get) => ({
     set({
       referenceFreq: freq,
       keys: regenerateKeys(bProfile, keys, freq),
+    });
+  },
+
+  // ---------------------------------------------------------------------------
+  // Sweep take actions
+  // ---------------------------------------------------------------------------
+
+  setSweepNoteDuration: (s: number) => {
+    // Settings are committed for the whole take — frozen while it runs.
+    if (get().sweepPhase !== 'idle') return;
+    const clamped = Math.min(
+      SWEEP_CONFIG.MAX_DURATION_S,
+      Math.max(SWEEP_CONFIG.MIN_DURATION_S, s),
+    );
+    set({ sweepNoteDuration: clamped });
+  },
+
+  setSweepPauseDuration: (s: number) => {
+    if (get().sweepPhase !== 'idle') return;
+    const clamped = Math.min(
+      SWEEP_CONFIG.MAX_PAUSE_S,
+      Math.max(SWEEP_CONFIG.MIN_PAUSE_S, s),
+    );
+    set({ sweepPauseDuration: clamped });
+  },
+
+  setSweepTakeState: ({ phase, midi, noteIndex }) => {
+    set({
+      sweepPhase: phase,
+      sweepMidi: midi,
+      sweepNoteIndex: noteIndex,
+      sweepPhaseChangedAt: Date.now(),
+    });
+  },
+
+  beginSweepTake: () => {
+    set({ sweepStartedAt: Date.now() });
+  },
+
+  resetSweepTake: () => {
+    set({
+      sweepPhase: 'idle',
+      sweepMidi: null,
+      sweepNoteIndex: 0,
+      sweepStartedAt: null,
+      sweepPhaseChangedAt: null,
     });
   },
 }));
