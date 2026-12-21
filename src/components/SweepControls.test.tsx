@@ -6,6 +6,7 @@ import { SWEEP_CONFIG } from '@/types';
 
 const realSetSweepNoteDuration = usePianoStore.getState().setSweepNoteDuration;
 const realSetSweepPauseDuration = usePianoStore.getState().setSweepPauseDuration;
+const realSetSweepRange = usePianoStore.getState().setSweepRange;
 
 describe('SweepControls', () => {
   beforeEach(() => {
@@ -13,8 +14,10 @@ describe('SweepControls', () => {
       sweepPhase: 'idle',
       sweepNoteDuration: SWEEP_CONFIG.DEFAULT_DURATION_S,
       sweepPauseDuration: SWEEP_CONFIG.DEFAULT_PAUSE_S,
+      sweepRange: 'standard88',
       setSweepNoteDuration: realSetSweepNoteDuration,
       setSweepPauseDuration: realSetSweepPauseDuration,
+      setSweepRange: realSetSweepRange,
     });
   });
 
@@ -26,13 +29,13 @@ describe('SweepControls', () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole('button', {
-        name: 'Start 88-note sweep take, about 7 minutes at default settings',
+        name: 'Start 88-note sweep take, about 7 minutes',
       }),
     ).toBeInTheDocument();
     // The aria-label is the accessible name; the visible label text is also present.
     expect(
       screen.getByRole('button', {
-        name: 'Start 88-note sweep take, about 7 minutes at default settings',
+        name: 'Start 88-note sweep take, about 7 minutes',
       }),
     ).toHaveTextContent('▶ Sweep 88 Keys');
   });
@@ -98,7 +101,7 @@ describe('SweepControls', () => {
 
     fireEvent.click(
       screen.getByRole('button', {
-        name: 'Start 88-note sweep take, about 7 minutes at default settings',
+        name: 'Start 88-note sweep take, about 7 minutes',
       }),
     );
 
@@ -140,5 +143,44 @@ describe('SweepControls', () => {
       screen.getByRole('slider', { name: 'Note duration in seconds' }),
     ).toBeEnabled();
     expect(screen.getByText('3.0 s')).toBeInTheDocument();
+  });
+
+  it('renders the range select defaulting to the standard 88 keys', () => {
+    render(<SweepControls onStart={() => {}} />);
+
+    const range = screen.getByRole('combobox', { name: 'Sweep range' });
+    expect(range).toBeEnabled();
+    expect(range).toHaveValue('standard88');
+    // The 88-key default is the owner's chosen default for tuner test takes.
+    expect(
+      screen.getByRole('group', { name: '88-key sweep player' }),
+    ).toBeInTheDocument();
+  });
+
+  it('round-trips a range change through the real store action', () => {
+    render(<SweepControls onStart={() => {}} />);
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Sweep range' }), {
+      target: { value: 'allKeys' },
+    });
+
+    expect(usePianoStore.getState().sweepRange).toBe('allKeys');
+    // Copy tracks the merged key model (100 keys, MIDI 9-108, incl. sub-A0).
+    expect(
+      screen.getByRole('group', { name: '100-key sweep player' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('▶ Sweep 100 Keys')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', {
+        name: 'Start 100-note sweep take, about 8 minutes',
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it('locks the range select while a take is running', () => {
+    usePianoStore.setState({ sweepPhase: 'holding' });
+    render(<SweepControls onStart={() => {}} />);
+
+    expect(screen.getByRole('combobox', { name: 'Sweep range' })).toBeDisabled();
   });
 });

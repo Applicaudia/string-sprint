@@ -2,14 +2,15 @@ import { useCallback, useEffect, useRef } from 'react';
 import {
   SweepSequencer,
   SweepSequencerCallbacks,
+  sweepMidis,
 } from '@/audio/sweepSequencer';
 import { usePianoStore } from '@/store/pianoStore';
 import { useAudioEngine } from '@/hooks/useAudioEngine';
-import { MIDI_A0, ToneConfig } from '@/types';
-import { midiToFreq } from '@/model/pianoNotes';
+import { ToneConfig } from '@/types';
+import { keyIndexOf, midiToFreq } from '@/model/pianoNotes';
 
 /**
- * Owns the single SweepSequencer instance for an 88-key sweep take.
+ * Owns the single SweepSequencer instance for a sweep take.
  *
  * The sequencer (like the audio engine) is a module-level singleton: generation
  * isolation inside the sequencer makes a shared instance safe across mounts.
@@ -125,6 +126,9 @@ export function useSweepPlayer(): UseSweepPlayerResult {
           durationS: store.sweepNoteDuration,
           pauseS: store.sweepPauseDuration,
         };
+        // The take plays the key model, filtered by the selected range — the
+        // sequencer walks this list, so the note count always matches it.
+        const midis = sweepMidis(store.keys, store.sweepRange);
         store.stopAll(); // clear stray tones (incl. Crazy Strobe) before the take
         store.beginSweepTake();
 
@@ -134,7 +138,7 @@ export function useSweepPlayer(): UseSweepPlayerResult {
           },
           attack: (midi) => {
             const s = usePianoStore.getState();
-            const key = s.keys[midi - MIDI_A0];
+            const key = s.keys[keyIndexOf(midi)];
             if (!key) return; // Out of range — skip silently.
             const tone: ToneConfig = {
               frequency: midiToFreq(midi, s.referenceFreq),
@@ -158,7 +162,7 @@ export function useSweepPlayer(): UseSweepPlayerResult {
           },
         };
 
-        sequencer.start(timing, callbacks);
+        sequencer.start(timing, midis, callbacks);
       } catch {
         // Init/wake-lock failure: reset the take state so the sweep button
         // returns to a usable idle state; no error UI. Only a still-current

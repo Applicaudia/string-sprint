@@ -9,16 +9,16 @@ import {
   TuningSimResults,
   AUDIO_CONFIG,
   PIANO_PROFILE_NAMES,
-  MIDI_A0,
   NUM_KEYS,
   TUNING_SIM_CENTS_RANGE,
   SweepPhase,
+  SweepRange,
   SWEEP_CONFIG,
 } from '@/types';
 import { PIANO_B_PROFILES } from '@/bCoefficients/profiles';
 import type { HelpSectionId } from '@/components/helpContent';
 import { generateProfile, DEFAULT_RIGAUD_PARAMS } from '@/bCoefficients/rigaud';
-import { generate88Keys, midiToFreq } from '@/model/pianoNotes';
+import { generateKeys, midiToFreq, keyIndexOf } from '@/model/pianoNotes';
 import { computeTargets, computeResults } from '@/tuning/stretchTargets';
 
 // ---------------------------------------------------------------------------
@@ -66,14 +66,16 @@ interface PianoState {
   isHelpOpen: boolean;
   helpInitialSection: HelpSectionId | null;
 
-  // Sweep take (88-key sequential player)
+  // Sweep take (sequential key player)
   sweepPhase: SweepPhase;
   /** MIDI note currently sounding in the take (null when none). */
   sweepMidi: number | null;
-  /** 0-based index of the note the take is on (0..87). */
+  /** 0-based index of the note the take is on (0..noteCount-1). */
   sweepNoteIndex: number;
   sweepNoteDuration: number;
   sweepPauseDuration: number;
+  /** Which keys the take plays (see SweepRange). Frozen during a take. */
+  sweepRange: SweepRange;
   /** Wall-clock ms timestamp of take start (drift-immune ETA source). */
   sweepStartedAt: number | null;
   /** Wall-clock ms timestamp of the last take-state change. */
@@ -91,7 +93,7 @@ const DEFAULT_PIANO_STATE: PianoState = {
   activeProfile: PIANO_PROFILE_NAMES.UPRIGHT,
   customParams: { ...DEFAULT_RIGAUD_PARAMS[PIANO_PROFILE_NAMES.UPRIGHT] },
   useCustomProfile: false,
-  keys: generate88Keys(PIANO_B_PROFILES[PIANO_PROFILE_NAMES.UPRIGHT]),
+  keys: generateKeys(PIANO_B_PROFILES[PIANO_PROFILE_NAMES.UPRIGHT]),
   selectedKeyId: null,
   activeTones: new Map(),
   infiniteSustain: false,
@@ -110,6 +112,7 @@ const DEFAULT_PIANO_STATE: PianoState = {
   sweepNoteIndex: 0,
   sweepNoteDuration: SWEEP_CONFIG.DEFAULT_DURATION_S,
   sweepPauseDuration: SWEEP_CONFIG.DEFAULT_PAUSE_S,
+  sweepRange: 'standard88',
   sweepStartedAt: null,
   sweepPhaseChangedAt: null,
 };
@@ -146,6 +149,7 @@ interface PianoActions {
   setReferenceFreq: (freq: number) => void;
   setSweepNoteDuration: (s: number) => void;
   setSweepPauseDuration: (s: number) => void;
+  setSweepRange: (range: SweepRange) => void;
   setSweepTakeState: (state: { phase: SweepPhase; midi: number | null; noteIndex: number }) => void;
   beginSweepTake: () => void;
   resetSweepTake: () => void;
@@ -166,7 +170,7 @@ function regenerateKeys(
   for (const k of prevKeys) {
     offsets.set(k.midiNote, k.centsOffset);
   }
-  const fresh = generate88Keys(bProfile, a4);
+  const fresh = generateKeys(bProfile, a4);
   return fresh.map((k) => ({
     ...k,
     centsOffset: offsets.get(k.midiNote) ?? 0,
@@ -218,8 +222,8 @@ export const usePianoStore = create<PianoStore>()((set, get) => ({
   },
 
   playNote: (midi: number) => {
-    const { keys, numPartials, sustainDuration, referenceFreq } = get();
-    const keyIndex = midi - MIDI_A0;
+    const { keys, numPartials, sustainDuration, referenceFreq, infiniteSustain } = get();
+    const keyIndex = keyIndexOf(midi);
     const key = keys[keyIndex];
     if (!key) return;
 
@@ -229,6 +233,7 @@ export const usePianoStore = create<PianoStore>()((set, get) => ({
       centsOffset: key.centsOffset,
       numPartials,
       sustainDuration,
+      infiniteSustain: Boolean(infiniteSustain),
     };
 
     // Monophonic: stop any existing tone, play only the new one
@@ -254,7 +259,7 @@ export const usePianoStore = create<PianoStore>()((set, get) => ({
 
   setCentsOffset: (midi: number, cents: number) => {
     const { keys } = get();
-    const keyIndex = midi - MIDI_A0;
+    const keyIndex = keyIndexOf(midi);
     if (keyIndex < 0 || keyIndex >= NUM_KEYS) return;
     const nextKeys = [...keys];
     nextKeys[keyIndex] = { ...nextKeys[keyIndex], centsOffset: cents };
@@ -270,7 +275,23 @@ export const usePianoStore = create<PianoStore>()((set, get) => ({
   },
 
   setInfiniteSustain: (value: boolean) => {
-    set({ infiniteSustain: value });
+    if (!value) {
+      const { activeTones } = get();
+      const nextTones = new Map(activeTones);
+      let changed = false;
+      for (const [midi, config] of activeTones) {
+        if (config.infiniteSustain === true && !config.manualPartials) {
+          nextTones.delete(midi);
+          changed = true;
+        }
+      }
+      set({
+        infiniteSustain: value,
+        ...(changed ? { activeTones: nextTones } : {}),
+      });
+    } else {
+      set({ infiniteSustain: value });
+    }
   },
 
   setCustomParam: (paramKey: keyof RigaudParams, value: number) => {
@@ -358,7 +379,7 @@ export const usePianoStore = create<PianoStore>()((set, get) => ({
 
   commitNote: (midi: number) => {
     const { keys, tuningSimCompleted, tuningSimUserCommits } = get();
-    const keyIndex = midi - MIDI_A0;
+    const keyIndex = keyIndexOf(midi);
     if (keyIndex < 0 || keyIndex >= NUM_KEYS) return;
 
     const centsOffset = keys[keyIndex].centsOffset;
@@ -441,6 +462,12 @@ export const usePianoStore = create<PianoStore>()((set, get) => ({
       Math.max(SWEEP_CONFIG.MIN_PAUSE_S, s),
     );
     set({ sweepPauseDuration: clamped });
+  },
+
+  setSweepRange: (range) => {
+    // Settings are committed for the whole take — frozen while it runs.
+    if (get().sweepPhase !== 'idle') return;
+    set({ sweepRange: range });
   },
 
   setSweepTakeState: ({ phase, midi, noteIndex }) => {

@@ -1,22 +1,40 @@
 import { usePianoStore } from '@/store/pianoStore';
-import { SWEEP_CONFIG } from '@/types';
+import { isSweepRange, SWEEP_CONFIG } from '@/types';
+import { sweepMidis } from '@/audio/sweepSequencer';
 
 interface SweepControlsProps {
   onStart: () => void;
 }
 
-/** Pre-take configuration bar for the 88-key sweep take. Rendered under the
- *  BasslineControls bar. Durations are frozen for the whole take (the store
- *  actions are no-ops while a take runs) — the sliders disable and their
- *  labels gain a "(locked)" suffix so the state is not colour-only. */
+/** Pre-take configuration bar for the sweep take. Rendered under the
+ *  BasslineControls bar. Durations and the key range are frozen for the whole
+ *  take (the store actions are no-ops while a take runs) — the controls
+ *  disable and their labels gain a "(locked)" suffix so the state is not
+ *  colour-only. */
 export default function SweepControls({ onStart }: SweepControlsProps) {
   const sweepPhase = usePianoStore((s) => s.sweepPhase);
   const sweepNoteDuration = usePianoStore((s) => s.sweepNoteDuration);
   const sweepPauseDuration = usePianoStore((s) => s.sweepPauseDuration);
+  const sweepRange = usePianoStore((s) => s.sweepRange);
   const setSweepNoteDuration = usePianoStore((s) => s.setSweepNoteDuration);
   const setSweepPauseDuration = usePianoStore((s) => s.setSweepPauseDuration);
+  const setSweepRange = usePianoStore((s) => s.setSweepRange);
+  const keys = usePianoStore((s) => s.keys);
 
   const locked = sweepPhase !== 'idle';
+
+  // Note count and duration live from the key model + selected range, so the
+  // start button's copy always matches what a take will actually play.
+  const midis = sweepMidis(keys, sweepRange);
+  const totalNotes = midis.length;
+  const totalMinutes = Math.round(
+    (totalNotes * sweepNoteDuration +
+      (totalNotes - 1) * sweepPauseDuration +
+      (SWEEP_CONFIG.PREROLL_BEATS * SWEEP_CONFIG.PREROLL_BEAT_MS) / 1000 +
+      SWEEP_CONFIG.FINAL_TAIL_S) /
+      60,
+  );
+  const allKeysCount = keys.length;
 
   const sliders = [
     {
@@ -37,8 +55,10 @@ export default function SweepControls({ onStart }: SweepControlsProps) {
     },
   ] as const;
 
+  const startLabel = `Start ${totalNotes}-note sweep take, about ${totalMinutes} minutes`;
+
   return (
-    <div className="sweep-bar" role="group" aria-label="88-key sweep player">
+    <div className="sweep-bar" role="group" aria-label={`${totalNotes}-key sweep player`}>
       <button
         type="button"
         onClick={onStart}
@@ -54,10 +74,28 @@ export default function SweepControls({ onStart }: SweepControlsProps) {
         }}
         className="controls-bar-btn"
         style={{ flex: 1, padding: '8px 12px', fontSize: 13, fontWeight: 600 }}
-        aria-label="Start 88-note sweep take, about 7 minutes at default settings"
+        aria-label={startLabel}
       >
-        {'▶ Sweep 88 Keys'}
+        {`▶ Sweep ${totalNotes} Keys`}
       </button>
+      <label
+        style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, whiteSpace: 'nowrap' }}
+      >
+        <span style={{ opacity: 0.6 }}>Range</span>
+        <select
+          value={sweepRange}
+          onChange={(e) => {
+            const value = e.target.value;
+            if (isSweepRange(value)) setSweepRange(value);
+          }}
+          disabled={locked}
+          aria-label="Sweep range"
+          style={{ fontSize: 12, padding: '2px 4px' }}
+        >
+          <option value="standard88">Standard 88 (A0–C8)</option>
+          <option value="allKeys">All keys ({allKeysCount})</option>
+        </select>
+      </label>
       {sliders.map(({ label, value, set, min, max, ariaLabel }) => (
         <label
           key={label}

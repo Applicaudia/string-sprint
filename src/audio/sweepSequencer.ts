@@ -1,8 +1,18 @@
-import { MIDI_A0, NUM_KEYS, SWEEP_CONFIG } from '@/types';
+import { MIDI_A0, MIDI_C8, PianoKey, SWEEP_CONFIG, SweepRange } from '@/types';
 
 // ---------------------------------------------------------------------------
-// Sweep take (88-key sequential player for tuner test recordings)
+// Sweep take (sequential key player for tuner test recordings)
 // ---------------------------------------------------------------------------
+
+/** Ordered MIDI list a sweep take plays for the given key range. Derived from
+ *  the live key model so the count always tracks it: 'standard88' filters to
+ *  the 88 standard tuning keys A0..C8, 'allKeys' keeps every key (100 in the
+ *  current model, including the sub-A0 A-1 extension). */
+export function sweepMidis(keys: PianoKey[], range: SweepRange): number[] {
+  const inModel = keys.map((k) => k.midiNote);
+  if (range === 'allKeys') return inModel;
+  return inModel.filter((m) => m >= MIDI_A0 && m <= MIDI_C8);
+}
 
 /** One visual step of a sweep take, delivered via `onStep`.
  *  'countdown' = pre-roll beat before the first note (midi null);
@@ -10,7 +20,7 @@ import { MIDI_A0, NUM_KEYS, SWEEP_CONFIG } from '@/types';
 export interface SweepTakeStep {
   phase: 'countdown' | 'holding' | 'gapping';
   midi: number | null;
-  /** 0..NUM_KEYS-1 for holding/gapping; 0 for countdown. */
+  /** 0..midis.length-1 for holding/gapping; 0 for countdown. */
   noteIndex: number;
 }
 
@@ -27,11 +37,14 @@ export interface SweepTiming {
 }
 
 /**
- * Framework-free scheduler for one 88-key sweep take.
+ * Framework-free scheduler for one sweep take over a caller-provided key list.
  *
- * Timing is phase-relative chained setTimeout: each timer schedules the next
- * leg from the moment it fires, so a delayed callback shifts the following
- * phase rather than compressing it. No rAF, no audio-library dependency.
+ * The take is list-driven: `start()` receives the ordered MIDI notes to play
+ * (see `sweepMidis`), so the note count always matches the key model and the
+ * selected range. Timing is phase-relative chained setTimeout: each timer
+ * schedules the next leg from the moment it fires, so a delayed callback
+ * shifts the following phase rather than compressing it. No rAF, no
+ * audio-library dependency.
  *
  * Rapid stop/restart is safe: every run captures a generation number, and a
  * stale callback is a no-op. The sequencer tracks the currently attacked,
@@ -48,8 +61,12 @@ export class SweepSequencer {
     return this.running;
   }
 
-  /** Begin a take, invalidating any previous run. */
-  start(timing: SweepTiming, callbacks: SweepSequencerCallbacks): void {
+  /** Begin a take over `midis` (in order), invalidating any previous run. */
+  start(
+    timing: SweepTiming,
+    midis: number[],
+    callbacks: SweepSequencerCallbacks,
+  ): void {
     this.stop(); // releases a held note from a prior run, bumps generation
 
     const gen = this.generation;
@@ -77,7 +94,7 @@ export class SweepSequencer {
 
     const startNote = (noteIndex: number, delayMs: number): void => {
       schedule(() => {
-        const midi = MIDI_A0 + noteIndex;
+        const midi = midis[noteIndex];
         this.heldMidi = midi;
         callbacks.attack(midi);
         callbacks.onStep({ phase: 'holding', midi, noteIndex });
@@ -85,7 +102,7 @@ export class SweepSequencer {
         schedule(() => {
           this.heldMidi = null;
           callbacks.release(midi);
-          if (noteIndex === NUM_KEYS - 1) {
+          if (noteIndex === midis.length - 1) {
             // Final note: no gap — damper fade silence, then done.
             schedule(() => {
               this.running = false;

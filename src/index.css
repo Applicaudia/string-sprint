@@ -1,12 +1,39 @@
 :root {
   --color-bg: #121212;
   --color-surface: #1e1e1e;
+  --color-surface-sunken: rgba(0, 0, 0, 0.3);
   --color-primary: #0d47a1;
   --color-accent: #00e676;
+  --color-accent-muted: rgba(74, 158, 255, 0.5);
+  --color-accent-dim: rgba(74, 158, 255, 0.7);
   --color-text: #e0e0e0;
   --color-text-dim: #999999;
   --color-destructive: #d32f2f;
+  --color-success: #00e676;
+  --color-success-dim: rgba(0, 230, 118, 0.08);
+  --color-success-muted: rgba(0, 230, 118, 0.5);
+  --color-warning: #ffaa00;
+  --color-danger: #ff4444;
+  --color-overlay: rgba(0, 0, 0, 0.5);
+  --color-control: rgba(255, 255, 255, 0.08);
+  --color-control-border: rgba(255, 255, 255, 0.12);
+  --color-target: #ff6600;
+  --color-key-white: #ffffff;
+  --color-key-white-bg: #f5f5f5;
+  --color-key-white-border: #cccccc;
+  --color-key-label-dark: #333333;
+  --color-key-black: #1a1a2e;
+  --color-key-black-border: #000000;
+  --focus-ring: #80b7ff;
   --safe-area-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+button:focus-visible,
+input:focus-visible,
+[tabindex="0"]:focus-visible,
+[role="slider"]:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 * {
@@ -33,7 +60,7 @@ html, body, #root {
   width: 100%;
   height: 100%;
   display: grid;
-  grid-template-rows: auto auto auto auto 10px minmax(120px, 1fr) auto;
+  grid-template-rows: auto auto auto 10px minmax(120px, 1fr) auto;
   grid-template-columns: 1fr;
   overflow: hidden;
 }
@@ -53,8 +80,8 @@ html, body, #root {
 }
 
 .controls-bar-btn {
-  background: rgba(255,255,255,0.08);
-  border: 1px solid rgba(255,255,255,0.12);
+  background: var(--color-control);
+  border: 1px solid var(--color-control-border);
   border-radius: 6px;
   color: var(--color-text);
   font-size: 12px;
@@ -67,25 +94,276 @@ html, body, #root {
   background: var(--color-primary);
 }
 
-.status-area {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  padding: 6px 12px;
-  background-color: var(--color-bg);
-  font-size: 0.9rem;
-  color: var(--color-text-dim);
-  min-height: 32px;
-}
+/* ------------------------------------------------------------------ */
+/* Horizontal Tuner Area (Note info left, Wheel center, Steps right)  */
+/* ------------------------------------------------------------------ */
 
+.tuner-area,
+.status-area,
 .cents-area {
   display: flex;
+  flex-direction: row;
   align-items: center;
   justify-content: center;
-  min-height: 80px;
-  padding: 8px;
+  gap: 16px;
+  padding: 6px 16px;
   background-color: var(--color-bg);
+  min-height: 154px;
+  box-sizing: border-box;
+}
+
+/* Note Selector Card (Left) */
+.note-selector-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 6px;
+  min-width: 128px;
+  padding: 8px 12px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-control-border);
+  border-radius: 8px;
+  color: var(--color-text);
+  box-sizing: border-box;
+}
+
+.note-selector-pitch {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.note-selector-name {
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.note-selector-freq {
+  font-size: 0.8rem;
+  color: var(--color-text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.note-selector-b {
+  font-size: 0.72rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--color-text-dim);
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.note-selector-b.active {
+  background: var(--color-success-dim);
+  color: var(--color-accent);
+  font-weight: 700;
+  border-color: var(--color-success-muted);
+}
+
+.note-selector-partials {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 0.72rem;
+  width: 100%;
+}
+
+.note-selector-partials-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--color-text-dim);
+}
+
+.note-selector-partials-count {
+  font-weight: 600;
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.note-selector-partials-slider {
+  width: 100%;
+  accent-color: var(--color-accent);
+  cursor: pointer;
+  margin: 0;
+}
+
+/* Jog Wheel (Center) */
+.jog-wheel,
+.jog-wheel-empty {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  color: var(--color-text);
+}
+
+.jog-wheel-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.jog-wheel-dial {
+  position: relative;
+  width: 130px;
+  height: 130px;
+  border: 2px solid var(--color-text-dim);
+  border-radius: 50%;
+  background: var(--color-surface);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  box-sizing: border-box;
+}
+
+.jog-wheel-dial:active {
+  cursor: grabbing;
+}
+
+.jog-wheel-dial.disabled {
+  opacity: 0.75;
+  cursor: default;
+}
+
+.jog-wheel-index {
+  position: absolute;
+  top: 4px;
+  left: calc(50% - 2px);
+  width: 4px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--color-accent);
+  z-index: 2;
+}
+
+.jog-wheel-tick {
+  position: absolute;
+  top: calc(50% - 2px);
+  left: calc(50% - 1px);
+  width: 2px;
+  height: 5px;
+  transform-origin: 1px 2px;
+  background: var(--color-text-dim);
+}
+
+.jog-wheel-tick-major {
+  height: 8px;
+  background: var(--color-text);
+}
+
+.jog-wheel-readout {
+  position: absolute;
+  inset: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--color-bg);
+  text-align: center;
+  padding: 4px;
+  box-sizing: border-box;
+}
+
+.jog-wheel-readout span,
+.jog-wheel-readout small {
+  color: var(--color-text-dim);
+  font-size: 9.5px;
+  line-height: 1.1;
+  max-width: 80px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jog-wheel-readout strong {
+  color: var(--color-accent);
+  font-size: 19px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.jog-wheel-reset {
+  min-width: 86px;
+  min-height: 24px;
+  padding: 2px 8px;
+  font-size: 11px;
+  border: 1px solid var(--color-control-border);
+  border-radius: 4px;
+  background: var(--color-control);
+  color: var(--color-text-dim);
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 0.12s, color 0.12s;
+}
+
+.jog-wheel-reset:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.15);
+  color: var(--color-text);
+}
+
+.jog-wheel-reset:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* Steps Grid (Right) */
+.jog-wheel-steps-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  min-width: 116px;
+}
+
+.jog-wheel-step-btn {
+  min-width: 54px;
+  min-height: 28px;
+  padding: 3px 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--color-control-border);
+  border-radius: 5px;
+  background: var(--color-control);
+  color: var(--color-text);
+  font-family: inherit;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.1s, transform 0.05s;
+}
+
+.jog-wheel-step-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.jog-wheel-step-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.jog-wheel-step-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.jog-wheel-step-btn.btn-plus {
+  color: #7ee787;
+}
+
+.jog-wheel-step-btn.btn-minus {
+  color: #ff7b72;
 }
 
 .controls-bar {
@@ -218,19 +496,101 @@ html, body, #root {
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+  }
+
+  .piano-key-target {
+    animation: none !important;
+    box-shadow: inset 0 0 0 3px #ff6600;
+  }
+}
+
 /* Game mode: always show tuning sim area */
 .tuning-sim-area.active {
   display: flex !important;
 }
 
-@media (max-height: 500px) {
+@media (max-height: 520px) {
+  #fakepiano-app {
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
+  }
+
   .ad-banner-wrapper {
     display: none !important;
   }
 }
 
+@media (max-width: 480px) {
+  .tuner-area,
+  .status-area,
+  .cents-area {
+    gap: 8px;
+    padding: 4px 6px;
+  }
+
+  .note-selector-card {
+    min-width: 104px;
+    padding: 6px 8px;
+  }
+
+  .note-selector-name {
+    font-size: 1.3rem;
+  }
+
+  .jog-wheel,
+  .jog-wheel-empty {
+    gap: 8px;
+  }
+
+  .jog-wheel-dial {
+    width: 116px;
+    height: 116px;
+  }
+
+  .jog-wheel-readout {
+    inset: 16px;
+  }
+
+  .jog-wheel-readout strong {
+    font-size: 16px;
+  }
+
+  .jog-wheel-step-btn {
+    min-width: 46px;
+    min-height: 26px;
+    font-size: 10.5px;
+    padding: 2px 4px;
+  }
+}
+
+@media (max-width: 360px) {
+  .controls-bar {
+    gap: 6px;
+    padding: 6px 8px;
+  }
+
+  .controls-bar-title {
+    width: 100%;
+  }
+
+  .bassline-controls {
+    flex-wrap: wrap;
+    padding: 8px;
+  }
+
+  .bassline-controls > button {
+    flex-basis: calc(50% - 4px) !important;
+    min-height: 44px;
+  }
+}
+
 /* ------------------------------------------------------------------ */
-/* Sweep take (88-key sequential player)                               */
+/* Sweep take (sequential key player)                                  */
 /* ------------------------------------------------------------------ */
 
 .sweep-bar {

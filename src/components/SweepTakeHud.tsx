@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { usePianoStore } from '@/store/pianoStore';
-import { MIDI_C8, NUM_KEYS, SWEEP_CONFIG } from '@/types';
+import { SWEEP_CONFIG } from '@/types';
+import { sweepMidis } from '@/audio/sweepSequencer';
 import { midiToNoteName } from '@/model/pianoNotes';
 
 const TICK_MS = 250;
@@ -42,6 +43,13 @@ export default function SweepTakeHud({ onAbort }: SweepTakeHudProps) {
   const sweepPauseDuration = usePianoStore((s) => s.sweepPauseDuration);
   const sweepStartedAt = usePianoStore((s) => s.sweepStartedAt);
   const sweepPhaseChangedAt = usePianoStore((s) => s.sweepPhaseChangedAt);
+  const keys = usePianoStore((s) => s.keys);
+  const sweepRange = usePianoStore((s) => s.sweepRange);
+
+  // The take walks this list (same derivation as the sequencer start path), so
+  // the progress text and ETA always match the key model and selected range.
+  const midis = useMemo(() => sweepMidis(keys, sweepRange), [keys, sweepRange]);
+  const totalNotes = midis.length;
 
   // Single 250 ms tick drives every Date.now()-derived number (countdowns, ETA).
   const [, setTick] = useState(0);
@@ -140,12 +148,12 @@ export default function SweepTakeHud({ onAbort }: SweepTakeHudProps) {
 
   const noteName = sweepMidi !== null ? midiToNoteName(sweepMidi) : '';
   const nextNoteName =
-    sweepMidi !== null && sweepMidi + 1 <= MIDI_C8 ? midiToNoteName(sweepMidi + 1) : '';
+    sweepNoteIndex + 1 < totalNotes ? midiToNoteName(midis[sweepNoteIndex + 1]) : '';
 
-  // ETA: 88 held notes + 87 gaps between them, plus pre-roll and damper tail.
+  // ETA: N held notes + N-1 gaps between them, plus pre-roll and damper tail.
   const totalSeconds =
-    NUM_KEYS * sweepNoteDuration +
-    (NUM_KEYS - 1) * sweepPauseDuration +
+    totalNotes * sweepNoteDuration +
+    (totalNotes - 1) * sweepPauseDuration +
     (SWEEP_CONFIG.PREROLL_BEATS * SWEEP_CONFIG.PREROLL_BEAT_MS) / 1000 +
     SWEEP_CONFIG.FINAL_TAIL_S;
   const elapsedSeconds =
@@ -187,10 +195,10 @@ export default function SweepTakeHud({ onAbort }: SweepTakeHudProps) {
         {sweepPhase === 'gapping' && nextNoteName !== '' && <div>Next: {nextNoteName}</div>}
       </div>
       <div className="sweep-hud-meta" role="timer">
-        {`TAKE ${sweepNoteIndex + 1} / ${NUM_KEYS} · ${formatRemaining(remainingSeconds)}`}
+        {`TAKE ${sweepNoteIndex + 1} / ${totalNotes} · ${formatRemaining(remainingSeconds)}`}
       </div>
       <div aria-live="polite" style={srOnlyStyle}>
-        {sweepPhase === 'holding' ? `${noteName}, note ${sweepNoteIndex + 1} of ${NUM_KEYS}` : ''}
+        {sweepPhase === 'holding' ? `${noteName}, note ${sweepNoteIndex + 1} of ${totalNotes}` : ''}
       </div>
       <button
         ref={abortButtonRef}

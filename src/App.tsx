@@ -16,7 +16,6 @@ import SweepControls from '@/components/SweepControls';
 import SweepTakeHud from '@/components/SweepTakeHud';
 import TuningSimPanel from '@/components/TuningSimPanel';
 import TuningSimResultsPanel from '@/components/TuningSimResultsPanel';
-import { AdBanner } from '@/components/AdBanner';
 
 export default function App() {
   const isAudioInitialized = usePianoStore((s) => s.isAudioInitialized);
@@ -103,13 +102,9 @@ export default function App() {
         inert={sweepActive || undefined}
         style={{ flex: 1, minHeight: 0 }}
       >
-        {/* Status area */}
-        <section className="status-area" data-testid="status-area">
+        {/* Tuner area (Note info left, Jog wheel center, Step buttons right) */}
+        <section className="tuner-area" data-testid="tuner-area">
           <NoteSelector />
-        </section>
-
-        {/* Cents jog wheel area */}
-        <section className="cents-area" data-testid="cents-area">
           <CentsJogWheel />
         </section>
 
@@ -185,7 +180,7 @@ export default function App() {
         {/* Bassline buttons */}
         <BasslineControls />
 
-        {/* 88-key sweep controls */}
+        {/* Sweep take controls */}
         <SweepControls onStart={startSweep} />
 
         {/* B Curve editor overlay */}
@@ -204,11 +199,6 @@ export default function App() {
           sweep-guard-active pointer-events: none guard cannot kill the
           abort button's interactivity. */}
       {sweepActive && <SweepTakeHud onAbort={stopSweep} />}
-      {/* Ad banner sits OUTSIDE #fakepiano-app — inert it during a take too,
-          so a focusable ad iframe cannot take Tab focus / Escape. */}
-      <div className="ad-banner-wrapper" inert={sweepActive || undefined} style={{ width: '100%' }}>
-        <AdBanner orientation="portrait" height={90} width={1200} />
-      </div>
     </div>
   );
 }

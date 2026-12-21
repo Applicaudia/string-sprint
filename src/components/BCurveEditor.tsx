@@ -1,9 +1,11 @@
 import { useRef, useEffect, useCallback } from 'react';
 import { usePianoStore } from '@/store/pianoStore';
 import { PROFILE_LABELS } from '@/bCoefficients/profiles';
-import { PianoProfileName, PIANO_PROFILE_NAMES, MIDI_A0, MIDI_C8, RigaudParams } from '@/types';
+import { PianoProfileName, PIANO_PROFILE_NAMES, MIDI_LOWEST, MIDI_C8, RigaudParams } from '@/types';
 import { generateProfile } from '@/bCoefficients/rigaud';
 import { PIANO_B_PROFILES } from '@/bCoefficients/profiles';
+import { midiAtIndex } from '@/model/pianoNotes';
+import { useModalDialog } from '@/hooks/useModalDialog';
 
 const PROFILE_KEYS: PianoProfileName[] = Object.values(PIANO_PROFILE_NAMES);
 const PADDING = { top: 20, right: 16, bottom: 30, left: 50 };
@@ -34,7 +36,7 @@ function drawChart(
   const logMin = Math.log10(minB);
   const logMax = Math.log10(maxB);
 
-  const toX = (midi: number) => PADDING.left + ((midi - MIDI_A0) / (MIDI_C8 - MIDI_A0)) * plotW;
+  const toX = (midi: number) => PADDING.left + ((midi - MIDI_LOWEST) / (MIDI_C8 - MIDI_LOWEST)) * plotW;
   const toY = (b: number) => {
     const logVal = Math.log10(Math.max(minB, Math.min(maxB, b)));
     return PADDING.top + plotH - ((logVal - logMin) / (logMax - logMin)) * plotH;
@@ -58,11 +60,11 @@ function drawChart(
     ctx.fillText(`1e${exp}`, PADDING.left - 6, y + 3);
   }
 
-  // X axis labels
+  // X axis labels (octave C marks within the key range)
   ctx.fillStyle = 'rgba(255,255,255,0.3)';
   ctx.font = '10px sans-serif';
   ctx.textAlign = 'center';
-  for (let midi = 24; midi <= 108; midi += 12) {
+  for (let midi = 12; midi <= MIDI_C8; midi += 12) {
     const x = toX(midi);
     ctx.fillText(`M${midi}`, x, h - 6);
   }
@@ -72,7 +74,7 @@ function drawChart(
   ctx.lineWidth = 2;
   ctx.beginPath();
   for (let i = 0; i < bProfile.length; i++) {
-    const midi = MIDI_A0 + i;
+    const midi = midiAtIndex(i);
     const x = toX(midi);
     const y = toY(bProfile[i]);
     if (i === 0) ctx.moveTo(x, y);
@@ -100,6 +102,7 @@ export default function BCurveEditor() {
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
+  useModalDialog(isOpen, toggle, sheetRef);
 
   // Compute current B profile
   const bProfile = useCustomProfile
@@ -156,7 +159,7 @@ export default function BCurveEditor() {
         style={{
           position: 'fixed',
           inset: 0,
-          background: 'rgba(0,0,0,0.5)',
+          background: 'var(--color-overlay, rgba(0, 0, 0, 0.5))',
           zIndex: 100,
         }}
       />
@@ -164,13 +167,16 @@ export default function BCurveEditor() {
       {/* Sheet */}
       <div
         ref={sheetRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="b-curve-editor-title"
         onTouchStart={handleTouchStart}
         style={{
           position: 'fixed',
           bottom: 0,
           left: 0,
           right: 0,
-          maxHeight: '70vh',
+          maxHeight: '80vh',
           background: 'var(--color-surface)',
           borderTopLeftRadius: 16,
           borderTopRightRadius: 16,
@@ -188,7 +194,7 @@ export default function BCurveEditor() {
             alignItems: 'center',
             justifyContent: 'space-between',
             padding: '8px 16px',
-            borderBottom: '1px solid rgba(255,255,255,0.08)',
+            borderBottom: '1px solid var(--color-control-border, rgba(255, 255, 255, 0.12))',
             flexShrink: 0,
           }}
         >
@@ -197,12 +203,13 @@ export default function BCurveEditor() {
               width: 32,
               height: 4,
               borderRadius: 2,
-              background: 'rgba(255,255,255,0.2)',
+              background: 'var(--color-control-border, rgba(255, 255, 255, 0.2))',
             }}
           />
-          <span style={{ fontSize: 14, fontWeight: 600 }}>B Curve Editor</span>
+          <span id="b-curve-editor-title" style={{ fontSize: 14, fontWeight: 600 }}>B Curve Editor</span>
           <button
             onClick={toggle}
+            aria-label="Close B Curve Editor"
             style={{
               background: 'none',
               border: 'none',
@@ -224,7 +231,7 @@ export default function BCurveEditor() {
             style={{
               width: '100%',
               height: 180,
-              background: 'rgba(0,0,0,0.3)',
+              background: 'var(--color-surface-sunken, rgba(0, 0, 0, 0.3))',
               borderRadius: 6,
               display: 'block',
             }}
@@ -257,8 +264,8 @@ export default function BCurveEditor() {
             }}
             style={{
               marginLeft: 'auto',
-              background: useCustomProfile ? 'var(--color-primary)' : 'rgba(255,255,255,0.08)',
-              border: '1px solid rgba(255,255,255,0.12)',
+              background: useCustomProfile ? 'var(--color-primary)' : 'var(--color-control, rgba(255, 255, 255, 0.08))',
+              border: '1px solid var(--color-control-border, rgba(255, 255, 255, 0.12))',
               borderRadius: 6,
               color: 'var(--color-text)',
               fontSize: 12,
@@ -278,9 +285,9 @@ export default function BCurveEditor() {
               onChange={(e) => setProfile(e.target.value as PianoProfileName)}
               style={{
                 width: '100%',
-                background: 'rgba(0,0,0,0.3)',
+                background: 'var(--color-surface-sunken, rgba(0, 0, 0, 0.3))',
                 color: 'var(--color-text)',
-                border: '1px solid rgba(255,255,255,0.12)',
+                border: '1px solid var(--color-control-border, rgba(255, 255, 255, 0.12))',
                 borderRadius: 6,
                 padding: '6px 8px',
                 fontSize: 13,
@@ -325,8 +332,8 @@ export default function BCurveEditor() {
                   step={step}
                   onChange={(e) => setCustomParam(key, parseFloat(e.target.value) || 0)}
                   style={{
-                    background: 'rgba(0,0,0,0.3)',
-                    border: '1px solid rgba(255,255,255,0.12)',
+                    background: 'var(--color-surface-sunken, rgba(0, 0, 0, 0.3))',
+                    border: '1px solid var(--color-control-border, rgba(255, 255, 255, 0.12))',
                     borderRadius: 4,
                     color: 'var(--color-text)',
                     padding: '4px 6px',
