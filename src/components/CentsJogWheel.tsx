@@ -57,20 +57,32 @@ export default function CentsJogWheel() {
   }, [selectedKeyId, setCentsOffset]);
 
   const nudge = useCallback((delta: number) => {
+    // A sweep take owns the store — a queued nudge (keyboard or button) must
+    // not retrigger notes or change cents mid-recording.
+    if (usePianoStore.getState().sweepPhase !== 'idle') return;
     if (selectedKeyId === null) return;
     setCents(currentCents + delta);
     stopNote(selectedKeyId);
-    window.setTimeout(() => playNote(selectedKeyId), 20);
+    window.setTimeout(() => {
+      // Deferred retrigger may fire after a take started — drop it.
+      if (usePianoStore.getState().sweepPhase !== 'idle') return;
+      playNote(selectedKeyId);
+    }, 20);
   }, [currentCents, playNote, selectedKeyId, setCents, stopNote]);
 
   const onPointerDown = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
     if (selectedKeyId === null) return;
+    // A sweep take owns the store — do not start a drag that changes cents.
+    if (usePianoStore.getState().sweepPhase !== 'idle') return;
     event.currentTarget.setPointerCapture(event.pointerId);
     lastAngleRef.current = pointerAngle(event.currentTarget, event.clientX, event.clientY);
   }, [selectedKeyId]);
 
   const onPointerMove = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
     if (selectedKeyId === null) return;
+    // A sweep take owns the store — a drag captured before the take started
+    // must not keep changing cents mid-recording.
+    if (usePianoStore.getState().sweepPhase !== 'idle') return;
     const previous = lastAngleRef.current;
     if (previous === null) return;
     const next = pointerAngle(event.currentTarget, event.clientX, event.clientY);
@@ -94,6 +106,10 @@ export default function CentsJogWheel() {
 
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
+      // During a sweep take the monophonic store is owned by the sweep
+      // sequencer — retriggering/changing the selected key here would corrupt
+      // the recording. Read via getState so the guard costs no re-render.
+      if (usePianoStore.getState().sweepPhase !== 'idle') return;
       if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement || event.target instanceof HTMLButtonElement) return;
       switch (event.key.toLowerCase()) {
         case 'q': nudge(LARGE_STEP); break; case 'a': nudge(-LARGE_STEP); break;

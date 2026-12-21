@@ -11,6 +11,9 @@ import ProfilePicker from '@/components/ProfilePicker';
 import BCurveEditor from '@/components/BCurveEditor';
 import PTAWizard from '@/components/PTAWizard';
 import { usePTAStore } from '@/store/ptaStore';
+import { useSweepPlayer } from '@/hooks/useSweepPlayer';
+import SweepControls from '@/components/SweepControls';
+import SweepTakeHud from '@/components/SweepTakeHud';
 import TuningSimPanel from '@/components/TuningSimPanel';
 import TuningSimResultsPanel from '@/components/TuningSimResultsPanel';
 
@@ -31,6 +34,13 @@ export default function App() {
   const infiniteSustain = usePianoStore((s) => s.infiniteSustain);
   const setInfiniteSustain = usePianoStore((s) => s.setInfiniteSustain);
 
+  const sweepPhase = usePianoStore((s) => s.sweepPhase);
+
+  // Mounted exactly once at App top level — the hook owns the sequencer and
+  // the pagehide/visibilitychange lifecycle (see useSweepPlayer.ts note).
+  const { startSweep, stopSweep } = useSweepPlayer();
+
+  const sweepActive = sweepPhase !== 'idle';
   const isPlaying = tuningSimPhase === 'playing';
 
   // One-shot listener: init AudioContext on first user gesture
@@ -83,7 +93,15 @@ export default function App() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', width: '100%', height: '100%', overflow: 'hidden' }}>
-      <div id="fakepiano-app" style={{ flex: 1, minHeight: 0 }}>
+      <div
+        id="fakepiano-app"
+        className={sweepActive ? 'sweep-guard-active' : undefined}
+        /* inert blocks Tab focus / Enter activation reaching background
+           controls during a take (pointer-events alone misses keyboard).
+           SweepTakeHud is a sibling of this div, so it stays interactive. */
+        inert={sweepActive || undefined}
+        style={{ flex: 1, minHeight: 0 }}
+      >
         {/* Tuner area (Note info left, Jog wheel center, Step buttons right) */}
         <section className="tuner-area" data-testid="tuner-area">
           <NoteSelector />
@@ -162,6 +180,9 @@ export default function App() {
         {/* Bassline buttons */}
         <BasslineControls />
 
+        {/* Sweep take controls */}
+        <SweepControls onStart={startSweep} />
+
         {/* B Curve editor overlay */}
         <BCurveEditor />
 
@@ -174,6 +195,10 @@ export default function App() {
         {/* Results reveal overlay */}
         <TuningSimResultsPanel />
       </div>
+      {/* Sweep take HUD — rendered OUTSIDE #fakepiano-app so the
+          sweep-guard-active pointer-events: none guard cannot kill the
+          abort button's interactivity. */}
+      {sweepActive && <SweepTakeHud onAbort={stopSweep} />}
     </div>
   );
 }

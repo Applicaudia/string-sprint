@@ -209,6 +209,42 @@ export interface PTASampleMeasurement {
   captured: boolean;
 }
 
+// ---------------------------------------------------------------------------
+// Sweep take (88-key sequential player for tuner test recordings)
+// ---------------------------------------------------------------------------
+
+/** Phase of a sweep take. 'countdown' = visual 3-2-1 pre-roll before note 1;
+ *  'holding' = a key is down; 'gapping' = key released, waiting before next. */
+export type SweepPhase = 'idle' | 'countdown' | 'holding' | 'gapping';
+
+/** Key range a sweep take covers. 'standard88' = the 88 standard tuning keys
+ *  A0 (MIDI 21) → C8 (MIDI 108); 'allKeys' = every key in the current key
+ *  model (100 keys, MIDI 9-108, including the sub-A0 A-1 extension). */
+export type SweepRange = 'standard88' | 'allKeys';
+
+export function isSweepRange(value: string): value is SweepRange {
+  return value === 'standard88' || value === 'allKeys';
+}
+
+export const SWEEP_CONFIG = {
+  DEFAULT_DURATION_S: 3.0,
+  MIN_DURATION_S: 0.5,
+  MAX_DURATION_S: 10.0,
+  DEFAULT_PAUSE_S: 1.5,
+  /** Pause counts from note-off to the next attack; must exceed the engine's
+   *  DAMPER_RELEASE_S (0.4 s) so a released note never bleeds into the next. */
+  MIN_PAUSE_S: 0.5,
+  MAX_PAUSE_S: 10.0,
+  STEP_S: 0.1,
+  /** Visual 3-2-1 pre-roll before the first attack. */
+  PREROLL_BEATS: 3,
+  PREROLL_BEAT_MS: 1000,
+  /** Abort button press-and-hold duration. */
+  ABORT_HOLD_MS: 1000,
+  /** Extra silence after the final note-off so the damper fade finishes. */
+  FINAL_TAIL_S: 0.5,
+} as const;
+
 /** B value input validation bounds. */
 export const B_INPUT_MIN = 0;
 export const B_INPUT_MAX = 0.1;

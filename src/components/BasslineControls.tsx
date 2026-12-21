@@ -1,4 +1,4 @@
-import { useRef, useState, useEffect } from 'react';
+import { useRef, useState, useCallback, useEffect } from 'react';
 import { usePianoStore } from '@/store/pianoStore';
 import { MIDI_A0, ToneConfig } from '@/types';
 
@@ -47,30 +47,41 @@ export default function BasslineControls() {
   const stopNote = usePianoStore((s) => s.stopNote);
   const activeTones = usePianoStore((s) => s.activeTones);
 
+  const sweepPhase = usePianoStore((s) => s.sweepPhase);
+
   const [activeIdx, setActiveIdx] = useState<number | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const currentMidiRef = useRef<number | null>(null);
 
-  const clearTimer = () => {
+  const clearTimer = useCallback(() => {
     if (timerRef.current !== null) {
       clearTimeout(timerRef.current);
       timerRef.current = null;
     }
-  };
+  }, []);
 
-  const stop = () => {
+  const stop = useCallback(() => {
     clearTimer();
     if (currentMidiRef.current !== null) {
       stopNote(currentMidiRef.current);
       currentMidiRef.current = null;
     }
     setActiveIdx(null);
-  };
+  }, [clearTimer, stopNote]);
 
   useEffect(() => () => {
     if (timerRef.current !== null) clearTimeout(timerRef.current);
     if (currentMidiRef.current !== null) stopNote(currentMidiRef.current);
   }, [stopNote]);
+
+  // A sweep take pre-empts a running bassline: yield it. (Crazy Strobe is
+  // cleared by startSweep's store.stopAll() before the first phase change
+  // reaches this effect, and stopNote no-ops on an absent tone anyway.)
+  useEffect(() => {
+    if (sweepPhase !== 'idle') {
+      stop();
+    }
+  }, [sweepPhase, stop]);
 
   const play = (variantIdx: number) => {
     clearTimer();
