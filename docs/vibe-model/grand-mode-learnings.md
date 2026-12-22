@@ -64,3 +64,37 @@ probe extended to live retune (GO criterion); S5 thresholds made measurable;
 M1 lifecycle + capability-gate criteria added. Minor: mode-switch settings
 semantics (profiles, sustain, active game) assigned to M3 decision; velocity
 mapping acceptance deferred/decided in M3.
+
+## M3 learnings (consolidated 2026-12-22, milestone closed via PR #12)
+
+- **Framing checks must classify bytes, not range-check them**: the first
+  MIDI guard `status > 127` rejected every real message (status bytes carry
+  the high bit by definition — 0x90=144). Byte-class checks: status ≥ 0x80,
+  data bytes < 0x80. Handlers that take RAW byte arrays put framing under
+  test; wrappers that pre-parse hide exactly this class of bug.
+- **Programmatic playback must never acquire physical-held ownership**: any
+  `playNote` under an ∞ Sustain regime becomes un-killable if it sets
+  "held". M3's fix is the `{ physical }` opt-in — jog wheels, basslines,
+  game targets stay programmatic; pointer/keyboard/MIDI are physical.
+  Default = programmatic so future callers fail safe.
+- **Shared-input resources need last-owner semantics**: two controllers can
+  hold the same note/pedal; release only when the LAST owner lets go, and
+  write shared flags only on aggregate TRANSITIONS (duplicate writes re-
+  trigger state).
+- **Sweep-take isolation = skip store writes, keep bookkeeping** — then
+  reconcile at take end (store subscription on the phase transition).
+  Skipping bookkeeping too latches stale ownership; skipping reconciliation
+  loses events that never repeat (a steady pedal sends nothing).
+- **Multi-touch + keyboard both need per-source release tracking**: a
+  single `pressedMidiRef` lets one finger's pointerup cut another's note;
+  per-pointer Map + keyboardHeldRef released on blur covers cancelled and
+  lost-release paths. jsdom has no `PointerEvent` — branch on `e.type`,
+  never `instanceof`.
+- **Inverted build assertions beat name-greps** (TD-UI-050 exit): asserting
+  "every precached chunk is statically referenced in index.html" catches
+  renamed/escaped dynamic chunks regardless of filename — but must fail
+  closed when the manifest parses to zero entries.
+- **Gate-review hygiene that paid off twice**: run reviewers on the SETTLED
+  tree (two reviews caught the other's in-flight edits), re-run gates after
+  any concurrent fix round, and verify reviewer claims against code — one
+  delta-review risk was moot (sweep start runs stopAll; no residue).

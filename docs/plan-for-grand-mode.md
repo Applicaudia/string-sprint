@@ -245,7 +245,7 @@ begins. Working files carry the detail.
       - [x] M2-8. Docs sync ✅ + implementation review gate ✅ + Codex CLI
             review ✅ (both FIX-FIRST, all resolved — m2-notes gate table);
             PR #11 merged with green CI (merge 6599950).
-- [ ] **M3 — Feature gating + MIDI/velocity input + PWA offline** —
+- [x] **M3 — Feature gating + MIDI/velocity input + PWA offline** —
       remaining gating keyed off store engine; velocity input arrives
       (owner decision): **Web MIDI velocity (primary) + pointer Y-position
       fallback**; offline Grand via runtime caching (owner decision: yes).
@@ -328,8 +328,15 @@ begins. Working files carry the detail.
       - [x] M3-5. Switch-state matrix tests (D15) at store/router level.
       - [x] M3-6. Docs: Help (MIDI input usage + offline behavior + velocity
             semantics), learnings/handoff sync.
-      - [ ] M3-7. Implementation review gate + Codex CLI review + PR +
-            merge on green CI (gates pending; PR after).
+      - [x] M3-7. Implementation review gate + Codex CLI review + PR +
+            merge on green CI — DONE: PR #12 merged green 2026-12-22
+            (9a275db). Gate trail in m3-notes: Codex cut-1 FIX-FIRST (11 →
+            fixed), Codex cut-2 FIX-FIRST (3H/5M/2L → fixed / deferred to
+            M4), implementation gate (3 → fixed in-flight), delta review
+            (4 risks → fixed/moot-verified; incl. the status-byte bug that
+            dropped EVERY MIDI message and the multi-touch/keyboard-held
+            release paths). 291 Vitest + tsc + eslint + build/precache
+            green; live silent verification re-run on the final tree.
 - [ ] **M4 — Verification + wrap** — Vitest unit coverage of parameter
       transform + engine seam; Playwright e2e (mode toggle, game round in both
       modes); CPU/polyphony measurement on desktop + one mobile browser; docs

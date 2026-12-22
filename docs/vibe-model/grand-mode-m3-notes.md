@@ -1,7 +1,8 @@
-# Grand Mode — M3 Notes (evidence log)
+# Grand Mode — M3 Notes (evidence log) — CLOSED 2026-12-22
 
 Milestone: M3 — Feature gating + MIDI/velocity input + PWA offline.
-Branch: main (M2 merge 6599950). Started 2026-12-22.
+PR #12 merged green into main (9a275db) 2026-12-22. Branch deleted.
+Milestone closed; this file is frozen.
 
 ## Owner decisions (2026-12-22)
 
@@ -25,6 +26,7 @@ Branch: main (M2 merge 6599950). Started 2026-12-22.
 | Codex CLI re-review (fixed tree) | codex exec | 2026-12-22 | FIX-FIRST (3 HIGH, 5 MED, 2 LOW) | HIGH 1 MIDI status-byte bug (0x90=144>127 dropped EVERY message) → handler takes raw bytes, status ≥ 0x80 check, framing under test; HIGH 2 stale pedalDeferred on re-strike → playNote clears deferred + setInfiniteSustain skips held; HIGH 3 jog-wheel programmatic playNote became held → `physical` opt-in flag (jog/bassline programmatic, keyboard/MIDI physical) + regression test; MED 4 last-owner release; MED 5 aggregate pedal (transition-gated writes); MED 6 sweep-time bookkeeping w/o store mutations; MED 7 first-activation SW race → deferred to M4 checklist explicitly; MED 8 pointer-cancel/blur releases pressed key (pressedMidiRef); LOW 9 precache check fail-closed on 0 entries; LOW 10 Help gesture/permission + availability wording |
 | Implementation gate | fresh review subagent | 2026-12-22 | FIX-FIRST → resolved in-flight | 3 findings (framing-test Uint8Array truncation, pedal-down aggregate gate, empty ownership-set entry) all fixed in the same round; output-safety/contract/blows-bounds/cache-versioning verified clean explicitly; follow-ups routed to M4 checklist (disconnectInput extraction + tests, pedal reconciliation at take end) |
 | Delta review (final tree) | cavecrew-reviewer | 2026-12-22 | 0 red, 4 risks → resolved | multi-touch pressedMidiRef → per-pointer Map (pointerId→midi); lost Enter/Space keyup latching heldKeys → keyboardHeldRef released on blur; disconnect-mid-take residue claim VERIFIED MOOT (sweep start runs store.stopAll — owned tones already cleared; sequencer owns the take note); pedal pressed mid-take lost permanently → startMidiInput store-subscription reconciles aggregate pedal on idle transition; plus jsdom-safe type check replacing `instanceof PointerEvent` (unhandled ReferenceErrors in 3 tests) |
+| Merge | PR #12 | 2026-12-22 | merged green (9a275db) | Build, lint, test & deploy ✅ 37s; branch deleted |
 
 ## Premise verification (D13)
 
