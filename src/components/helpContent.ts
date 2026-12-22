@@ -10,6 +10,7 @@ export const HELP_SECTION_IDS = [
   'cents',
   'partials',
   'profiles',
+  'credits',
 ] as const;
 
 export type HelpSectionId = (typeof HELP_SECTION_IDS)[number];
@@ -105,6 +106,17 @@ export const HELP_SECTIONS: HelpSection[] = [
     body: [
       'A Profile is a complete B curve for a particular kind of piano. Fake Piano ships 8 presets copied from real pianos, from a large Concert Grand (low inharmonicity) to a small Spinet (high inharmonicity).',
       'Changing the profile regenerates all 100 keys’ B values, so the tone and the calibration truth change together. Use the same profile on both devices when testing Strobopro.',
+    ],
+  },
+  {
+    id: 'credits',
+    title: 'Credits & Licenses',
+    body: [
+      'The Grand (Model Sim) engine is built on open_grand by o-zhu, an open-source physical concert-grand synthesis model, MIT licensed (Copyright (c) 2026 Open Grand contributors). The engine’s WebAssembly modules are used as built; the vendored JavaScript was minimally adapted for this build (ESM import-attribute stripping and an inlined math helper) — details are in the full notice.',
+      'The physical model’s fitted parameters derive from the bitKlavier Grand sample collection (September 2021, Taplin Auditorium, Princeton) — Matt Wang (piano), Andrés Villalta (recording), Dan Trueman (production), Princeton Department of Music — used under CC BY 4.0. Upstream change notice: "Changes in this project include spectral and decay analysis, numerical fitting, reduction to synthesis parameters and comparisons to generated tones."',
+      'The room acoustics are adapted from the Open Database of Spatial Room Impulse Responses at Detmold University of Music, v0.2, Set C (2020) — Sebastia Vicenc Amengual Gari, Banu Sahin, Dusty Eddy and Malte Kob — https://doi.org/10.5281/zenodo.4116247 , CC BY 4.0. Changes include time alignment, stereo decoding, removal of the direct arrival, level normalization, filtering, scaling the delay times, mixing multiple seating positions and resampling. No endorsement is implied.',
+      'Full license texts and the complete change notice: the NOTICE file shipped with the engine assets (/fakepiano/grand/NOTICE.md).',
+      'Everything else in Fake Piano is original work. The Synth engine (the default) and all tuning models are computed in-app.',
     ],
   },
 ];

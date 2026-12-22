@@ -1,0 +1,97 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { usePianoStore } from '@/store/pianoStore';
+
+// Store-level engine-selection contract (M1 design P2/P3/P9). The Grand pick
+// is DEV-gated, refused while offset editing is locked or a load is in
+// flight, and profile picks exit Grand atomically.
+
+function reset() {
+  usePianoStore.setState({
+    engine: 'synth',
+    grandState: 'idle',
+    grandError: null,
+    tuningSimPhase: 'idle',
+    sweepPhase: 'idle',
+    activeTones: new Map(),
+  });
+}
+
+describe('engine selection guards', () => {
+  beforeEach(reset);
+
+  it('picks Grand and enters loading', () => {
+    usePianoStore.getState().setEngine('grand');
+    expect(usePianoStore.getState().engine).toBe('grand');
+    expect(usePianoStore.getState().grandState).toBe('loading');
+    expect(usePianoStore.getState().grandError).toBeNull();
+  });
+
+  it('same-engine pick is a no-op (idempotent)', () => {
+    usePianoStore.getState().setEngine('grand');
+    // Simulate a resolved load: ready. Re-pick from ready → no-op (same engine).
+    usePianoStore.setState({ grandState: 'ready' });
+    usePianoStore.getState().setEngine('grand');
+    expect(usePianoStore.getState().grandState).toBe('ready');
+  });
+
+  it('re-picking Grand after a failure retries the load', () => {
+    usePianoStore.getState().setEngine('grand');
+    usePianoStore.getState().grandLoadFailed('transient network error');
+    expect(usePianoStore.getState().engine).toBe('synth');
+    usePianoStore.getState().setEngine('grand');
+    expect(usePianoStore.getState().grandState).toBe('loading');
+    expect(usePianoStore.getState().grandError).toBeNull();
+  });
+
+  it('refuses Grand while a sweep take runs', () => {
+    usePianoStore.setState({ sweepPhase: 'holding' });
+    usePianoStore.getState().setEngine('grand');
+    expect(usePianoStore.getState().engine).toBe('synth');
+  });
+
+  it('refuses Grand while the tuning game is playing', () => {
+    usePianoStore.setState({ tuningSimPhase: 'playing' });
+    usePianoStore.getState().setEngine('grand');
+    expect(usePianoStore.getState().engine).toBe('synth');
+  });
+
+  it('refuses Grand in production builds (import.meta.env.DEV gate)', () => {
+    vi.stubEnv('DEV', false);
+    try {
+      usePianoStore.getState().setEngine('grand');
+      expect(usePianoStore.getState().engine).toBe('synth');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('reverts to Synth with an error message on load failure', () => {
+    usePianoStore.getState().setEngine('grand');
+    usePianoStore.getState().grandLoadFailed('payload fetch failed');
+    const s = usePianoStore.getState();
+    expect(s.engine).toBe('synth');
+    expect(s.grandState).toBe('error');
+    expect(s.grandError).toBe('payload fetch failed');
+  });
+
+  it('picking a profile exits Grand atomically', () => {
+    usePianoStore.getState().setEngine('grand');
+    usePianoStore.getState().setProfile('concertGrand');
+    const s = usePianoStore.getState();
+    expect(s.engine).toBe('synth');
+    expect(s.grandState).toBe('idle');
+    expect(s.activeProfile).toBe('concertGrand');
+  });
+});
+
+describe('Grand sub-A0 guard', () => {
+  beforeEach(reset);
+
+  it('playNote ignores sub-A0 keys in Grand mode', () => {
+    usePianoStore.setState({ engine: 'grand', grandState: 'ready' });
+    usePianoStore.getState().playNote(15); // sub-A0
+    expect(usePianoStore.getState().activeTones.size).toBe(0);
+    usePianoStore.getState().playNote(60); // A0+ plays
+    expect(usePianoStore.getState().activeTones.size).toBe(1);
+  });
+});

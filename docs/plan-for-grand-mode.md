@@ -117,33 +117,41 @@ begins. Working files carry the detail.
             (engine-side ignore alone leaves a highlighted dead key).
 
       Build:
-      - [ ] M1-1. `PianoEngine` structural type in src/audio (load/playTone/
+      - [x] M1-1. `PianoEngine` structural type in src/audio (load/playTone/
             stopTone/setSustain/setMasterVolume/dispose/isToneActive/
             activeToneKeys) with contract docs (P4); AudioEngine conforms.
-      - [ ] M1-2. Promote grand adapter → `src/audio/grandEngine.ts`
+      - [x] M1-2. Promote grand adapter → `src/audio/grandEngine.ts`
             (production quality: typed vendor imports, private output gate +
             dispose self-mute (P1), load-failure throw, generation token,
-            DEV-only debug tap mirroring private gate).
-      - [ ] M1-3. Re-vendor: `src/vendor/grand/` (code + NOTICE.md) +
-            `public/grand/` (binaries + worklet bundle committed, P7); delete
-            `spike/`; structural globIgnores; verify precache clean.
-      - [ ] M1-4. pianoStore: `engine`, `grandState` + error, `setEngine`
-            (DEV-guarded, loading-serialized, atomic transitions); ProfilePicker
-            dumb, reads store; Grand pick blocked while tuning game playing;
-            inline error notice (P2/P3/P8).
-      - [ ] M1-5. App: single engine-router effect over store engine +
-            grandState; useSweepPlayer Grand guard; held-note handoff
-            re-strike semantics documented in m1-notes.
-      - [ ] M1-6. VirtualKeyboard: sub-A0 fully disabled in Grand (P9) +
-            store playNote guard.
-      - [ ] M1-7. HelpSheet Credits section (full attribution).
-      - [ ] M1-8. Tests (Vitest only, P6): router unit w/ fake engines
-            (incl. load-failure revert, loading serialization), store
-            transitions, picker gating, sub-A0 guard.
-      - [ ] M1-9. S5 leftovers: 48kHz + CPU perf marks, recorded in M1 notes.
-      - [ ] M1-10. Docs sync (plan, learnings, handoff).
-      - [ ] M1-11. Implementation review gate after build + Codex CLI review
-            + PR + merge on green CI.
+            bounded worklet ready/fallback ack, DEV-only debug tap mirroring
+            private gate).
+      - [x] M1-3. Re-vendor: `src/vendor/grand/` (code) + `public/grand/`
+            (binaries + worklet bundle + NOTICE.md committed, P7); delete
+            `spike/`; structural globIgnores; precache verified clean.
+      - [x] M1-4. pianoStore: `engine`, `grandState` + error, `setEngine`
+            (DEV-guarded, offset-locked refusal, atomic tone drop + profile
+            exit); ProfilePicker dumb, reads store; Grand pick blocked while
+            tuning game playing; inline error notice (P2/P3/P8).
+      - [x] M1-5. App: single engine-router effect over store engine +
+            grandState (engineRouter module: singletons, handoff, activation
+            guard); useSweepPlayer Grand guard + startup rechecks; handoff
+            re-strike documented in m1-notes.
+      - [x] M1-6. VirtualKeyboard: sub-A0 fully disabled in Grand (P9:
+            pointer/tabindex/arrow/initial-focus + store playNote +
+            selectKey clamps).
+      - [x] M1-7. HelpSheet Credits (full attribution incl. contributors,
+            DOI, change notice) + NOTICE.md shipped at public/grand/NOTICE.md.
+      - [x] M1-8. Tests (Vitest only, P6): router unit w/ fake engines
+            (load-failure revert, abort→dispose both branches, re-strike onto
+            initialized Synth, sustain/volume routing), store guards + retry,
+            picker gating, sub-A0 guard.
+      - [x] M1-9. S5 leftovers recorded in M1 notes: sample-rate mark
+            (headless = 32kHz; 48k run → M4 with mobile), CPU proxy (zero
+            longtasks during activation; %-of-core worklet measure → M4).
+      - [x] M1-10. Docs sync (plan, learnings, handoff, m1-notes).
+      - [ ] M1-11. Implementation review gate + Codex CLI review DONE
+            (both FIX-FIRST, all findings resolved — see m1-notes gate
+            table); PR + merge on green CI pending.
 - [ ] **M2 — Cents-offset + tuning-game compatibility in Grand mode** —
       per-mode frequency transform (cents ratio applied to `mode()`/`config()`
       params), cents jog wheel drives Grand mode; tuning-sim scoring unchanged.

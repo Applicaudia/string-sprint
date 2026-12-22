@@ -14,6 +14,10 @@ import {
   SweepPhase,
   SweepRange,
   SWEEP_CONFIG,
+  EngineId,
+  GrandEngineState,
+  MIDI_A0,
+  MIDI_C8,
 } from '@/types';
 import { PIANO_B_PROFILES } from '@/bCoefficients/profiles';
 import type { HelpSectionId } from '@/components/helpContent';
@@ -36,6 +40,14 @@ interface PianoState {
   masterVolume: number;
   sustainDuration: number;
   numPartials: number;
+
+  // Tone engine selection (Synth default; Grand is DEV-only until M4)
+  engine: EngineId;
+  /** Grand payload lifecycle — drives the engine router during the async
+   *  load window and powers the loading/error UX. */
+  grandState: GrandEngineState;
+  /** Human-readable reason for the last Grand load failure (null otherwise). */
+  grandError: string | null;
 
   // Reference frequency
   referenceFreq: number;
@@ -98,6 +110,9 @@ const DEFAULT_PIANO_STATE: PianoState = {
   masterVolume: 0.5,
   sustainDuration: 2.0,
   numPartials: AUDIO_CONFIG.MAX_PARTIALS,
+  engine: 'synth',
+  grandState: 'idle',
+  grandError: null,
   referenceFreq: 440,
   activeProfile: PIANO_PROFILE_NAMES.UPRIGHT,
   customParams: { ...DEFAULT_RIGAUD_PARAMS[PIANO_PROFILE_NAMES.UPRIGHT] },
@@ -133,6 +148,13 @@ const DEFAULT_PIANO_STATE: PianoState = {
 
 interface PianoActions {
   initAudio: () => void;
+  /** Select the tone engine. Guards (M1 design P2/P3): Grand requires DEV +
+   *  a quiet offset-editing state (no sweep take / tuning sim running) and
+   *  is refused while a load is already in flight. */
+  setEngine: (engine: EngineId) => void;
+  /** Router callbacks for the async Grand payload load. */
+  grandLoadSucceeded: () => void;
+  grandLoadFailed: (message: string) => void;
   setProfile: (name: PianoProfileName) => void;
   selectKey: (midi: number | null) => void;
   playNote: (midi: number) => void;
@@ -220,14 +242,54 @@ export const usePianoStore = create<PianoStore>()((set, get) => ({
     set({ isAudioInitialized: true });
   },
 
+  setEngine: (engine: EngineId) => {
+    if (engine === get().engine) return;
+    if (engine === 'grand') {
+      // DEV gate — production builds can never enter Grand (M1: feature flag
+      // stays on until M4's capability + evidence work).
+      if (!import.meta.env.DEV) return;
+      // Grand ignores cents offsets (M2 scope) — refuse during a sweep take
+      // or a running tuning game instead of stranding an unscorable game.
+      if (isOffsetEditingLocked(get())) return;
+      // Atomic tone drop: Grand renders only the 88 standard keys — a
+      // sustained sub-A0 tone or a Synth-only custom tone (e.g. Crazy
+      // Strobe) would survive the handoff as an unplayable stuck entry.
+      const activeTones = new Map(
+        [...get().activeTones].filter(([midi]) => midi >= MIDI_A0 && midi <= MIDI_C8),
+      );
+      set({ engine, grandState: 'loading', grandError: null, activeTones });
+    } else {
+      set({ engine, grandState: 'idle', grandError: null });
+    }
+  },
+
+  grandLoadSucceeded: () => {
+    if (get().engine !== 'grand' || get().grandState !== 'loading') return;
+    set({ grandState: 'ready' });
+  },
+
+  grandLoadFailed: (message: string) => {
+    if (get().engine !== 'grand') return;
+    // Graceful fallback: Synth stays usable, reason surfaces in the UI.
+    set({ engine: 'synth', grandState: 'error', grandError: message });
+  },
+
   setProfile: (name: PianoProfileName) => {
     const { keys, useCustomProfile } = get();
+    // Picking a profile while Grand is active exits Grand in the SAME set —
+    // no render frame may show profile X running on the Grand engine.
+    // grandError always clears: a stale failure banner must not outlive the
+    // session that caused it.
+    const engineReset: Partial<PianoState> = get().engine === 'grand'
+      ? { engine: 'synth', grandState: 'idle', grandError: null }
+      : { grandError: null };
     if (useCustomProfile) {
       const bProfile = generateProfile(DEFAULT_RIGAUD_PARAMS[name]);
       set({
         activeProfile: name,
         customParams: { ...DEFAULT_RIGAUD_PARAMS[name] },
         keys: regenerateKeys(bProfile, keys, get().referenceFreq),
+        ...engineReset,
       });
     } else {
       const bProfile = PIANO_B_PROFILES[name];
@@ -235,19 +297,28 @@ export const usePianoStore = create<PianoStore>()((set, get) => ({
         activeProfile: name,
         customParams: { ...DEFAULT_RIGAUD_PARAMS[name] },
         keys: regenerateKeys(bProfile, keys, get().referenceFreq),
+        ...engineReset,
       });
     }
   },
 
   selectKey: (midi: number | null) => {
+    // Grand exposes only the 88 standard keys — clamping here keeps the
+    // roving tabindex and the minimap from landing on a dead sub-A0 key.
+    const { engine } = get();
+    if (midi !== null && engine === 'grand' && midi < MIDI_A0) midi = MIDI_A0;
     set({ selectedKeyId: midi });
   },
 
   playNote: (midi: number) => {
-    const { keys, numPartials, sustainDuration, referenceFreq, infiniteSustain } = get();
+    const { keys, numPartials, sustainDuration, referenceFreq, infiniteSustain, engine } = get();
     const keyIndex = keyIndexOf(midi);
     const key = keys[keyIndex];
     if (!key) return;
+    // Grand mode exposes 88 keys: sub-A0 keys are dead (M1 design D3). The
+    // store guard keeps the UI honest — engine-side ignore alone would leave
+    // a highlighted dead key.
+    if (engine === 'grand' && midi < MIDI_A0) return;
 
     const tone: ToneConfig = {
       frequency: midiToFreq(midi, referenceFreq),

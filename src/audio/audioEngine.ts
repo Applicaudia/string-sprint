@@ -22,6 +22,19 @@ export class AudioEngine {
     return this.ctx !== null;
   }
 
+  /** PianoEngine seam alias — init is the Synth load (idempotent, and
+   *  effectively infallible: see the contract notes in pianoEngine.ts). */
+  load(): Promise<void> {
+    return this.init();
+  }
+
+  /** PianoEngine seam. Synth sustain is per-tone (each tone carries its own
+   *  infiniteSustain flag from the store); the engine-global pedal is a
+   *  Grand-engine concept — deliberate no-op here. */
+  setSustain(_on: boolean): void {
+    // no-op by contract
+  }
+
   async init(): Promise<void> {
     if (this.ctx) {
       // Already created — just ensure it's running

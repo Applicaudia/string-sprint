@@ -2,7 +2,7 @@ import { useRef, useEffect, useCallback, useState } from 'react';
 import { usePianoStore } from '@/store/pianoStore';
 import { midiToNoteName } from '@/model/pianoNotes';
 import { computeKeyLayout, WHITE_KEY_WIDTH, BLACK_KEY_WIDTH } from '@/model/keyLayout';
-import { MIDI_C8, MIDI_LOWEST } from '@/types';
+import { MIDI_A0, MIDI_C8, MIDI_LOWEST } from '@/types';
 
 const MIN_WHITE_HEIGHT = 100;
 const MIN_BLACK_HEIGHT = 60;
@@ -45,8 +45,23 @@ export default function VirtualKeyboard() {
   const tuningSimCompleted = usePianoStore((s) => s.tuningSimCompleted);
   const tuningSimTargetMidi = usePianoStore((s) => s.tuningSimTargetMidi);
   const infiniteSustain = usePianoStore((s) => s.infiniteSustain);
+  const grandActive = usePianoStore((s) => s.engine === 'grand');
 
   const isPlaying = tuningSimPhase === 'playing';
+
+  // Grand mode exposes the 88 standard tuning keys: sub-A0 keys are dead
+  // (M1 design D3). Full disable = pointer, roving tabindex, arrow nav and
+  // initial focus all clamp to A0; the store playNote guard is the backstop.
+  const lowestKey = grandActive ? MIDI_A0 : MIDI_LOWEST;
+  const isKeyDisabled = useCallback(
+    (midi: number) => grandActive && midi < MIDI_A0,
+    [grandActive],
+  );
+  // A selection below A0 is a dead tab stop in Grand — fall back to the
+  // lowest live key for the roving tabindex (store selectKey clamps new
+  // selections; this covers pre-existing sub-A0 selections).
+  const effectiveSelection =
+    selectedKeyId !== null && (!grandActive || selectedKeyId >= MIDI_A0) ? selectedKeyId : null;
 
   // Build layout: positions for white keys and black keys
   const { whites: whiteKeyPositions, blacks: blackKeyPositions } = computeKeyLayout();
@@ -147,13 +162,14 @@ export default function VirtualKeyboard() {
   const handlePointerDown = useCallback(
     (midi: number) => (e: React.PointerEvent) => {
       e.preventDefault();
+      if (isKeyDisabled(midi)) return;
       pointerDownRef.current = true;
       clearDwell();
       stopPan(); // pressing always halts panning
       playNote(midi);
       selectKey(midi);
     },
-    [playNote, selectKey, clearDwell, stopPan],
+    [playNote, selectKey, clearDwell, stopPan, isKeyDisabled],
   );
 
   const handlePointerUp = useCallback(
@@ -177,10 +193,10 @@ export default function VirtualKeyboard() {
   );
 
   const focusMidi = useCallback((midi: number) => {
-    const nextMidi = Math.max(MIDI_LOWEST, Math.min(MIDI_C8, midi));
+    const nextMidi = Math.max(lowestKey, Math.min(MIDI_C8, midi));
     selectKey(nextMidi);
     document.querySelector<HTMLElement>(`[data-midi="${nextMidi}"]`)?.focus();
-  }, [selectKey]);
+  }, [selectKey, lowestKey]);
 
   const handleKeyDown = useCallback((midi: number) => (e: React.KeyboardEvent<HTMLDivElement>) => {
     switch (e.key) {
@@ -194,7 +210,7 @@ export default function VirtualKeyboard() {
         return;
       case 'Home':
         e.preventDefault();
-        focusMidi(MIDI_LOWEST);
+        focusMidi(lowestKey);
         return;
       case 'End':
         e.preventDefault();
@@ -203,13 +219,14 @@ export default function VirtualKeyboard() {
       case 'Enter':
       case ' ':
         e.preventDefault();
+        if (isKeyDisabled(midi)) return;
         playNote(midi);
         selectKey(midi);
         return;
       default:
         return;
     }
-  }, [focusMidi, playNote, selectKey]);
+  }, [focusMidi, playNote, selectKey, lowestKey, isKeyDisabled]);
 
   const handleKeyUp = useCallback((midi: number) => (e: React.KeyboardEvent<HTMLDivElement>) => {
     if ((e.key === 'Enter' || e.key === ' ') && !infiniteSustain) {
@@ -248,15 +265,21 @@ export default function VirtualKeyboard() {
           const isALabel = name.startsWith('A');
           const isCommitted = isPlaying && tuningSimCompleted.has(midi);
           const isTarget = isPlaying && tuningSimTargetMidi === midi;
+          const isDisabled = isKeyDisabled(midi);
 
           return (
             <div
               key={midi}
               data-midi={midi}
               role="button"
-              tabIndex={selectedKeyId === midi || (selectedKeyId === null && midi === MIDI_LOWEST) ? 0 : -1}
+              tabIndex={isDisabled
+                ? -1
+                : effectiveSelection === midi || (effectiveSelection === null && midi === lowestKey)
+                  ? 0
+                  : -1}
               aria-label={`Play ${name}`}
               aria-pressed={isActive}
+              aria-disabled={isDisabled || undefined}
               className={isTarget ? 'piano-key-target' : undefined}
               style={{
                 position: 'absolute',
@@ -273,7 +296,8 @@ export default function VirtualKeyboard() {
                     ? '3px solid var(--color-target, #ff6600)'
                     : '1px solid var(--color-key-white-border, #ccc)',
                 borderRadius: '0 0 4px 4px',
-                cursor: 'pointer',
+                cursor: isDisabled ? 'default' : 'pointer',
+                opacity: isDisabled ? 0.35 : 1,
                 userSelect: 'none',
                 touchAction: 'none',
                 display: 'flex',
@@ -326,15 +350,17 @@ export default function VirtualKeyboard() {
           const isSelected = selectedKeyId === midi;
           const isCommitted = isPlaying && tuningSimCompleted.has(midi);
           const isTarget = isPlaying && tuningSimTargetMidi === midi;
+          const isDisabled = isKeyDisabled(midi);
 
           return (
             <div
               key={midi}
               data-midi={midi}
               role="button"
-              tabIndex={selectedKeyId === midi ? 0 : -1}
+              tabIndex={isDisabled ? -1 : selectedKeyId === midi ? 0 : -1}
               aria-label={`Play ${midiToNoteName(midi)}`}
               aria-pressed={isActive}
+              aria-disabled={isDisabled || undefined}
               className={isTarget ? 'piano-key-target' : undefined}
               style={{
                 position: 'absolute',
@@ -351,7 +377,8 @@ export default function VirtualKeyboard() {
                     ? '3px solid var(--color-target, #ff6600)'
                     : '1px solid var(--color-key-black-border, #000)',
                 borderRadius: '0 0 3px 3px',
-                cursor: 'pointer',
+                cursor: isDisabled ? 'default' : 'pointer',
+                opacity: isDisabled ? 0.35 : 1,
                 userSelect: 'none',
                 touchAction: 'none',
                 zIndex: 2,
