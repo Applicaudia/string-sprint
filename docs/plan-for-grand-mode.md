@@ -45,10 +45,10 @@ and precise frequency control.
 Coarse until each milestone starts; expand a milestone's section only when it
 begins. Working files carry the detail.
 
-- [ ] **M0 — Spike (this branch, dev-only)** — open_grand audio subset running
+- [x] **M0 — Spike (this branch, dev-only)** — open_grand audio subset running
       in the fakepiano dev server behind a dev-only flag. No production
-      integration. See checklist below.
-- [ ] **M1 — Engine abstraction + production Grand mode** — `IAudioEngine`
+      integration. See checklist below. (SHIPPED via PR #9.)
+- [x] **M1 — Engine abstraction + production Grand mode** — `IAudioEngine`
       seam; Synth vs Grand selected by user setting. **Loading boundary
       (resolves Codex blocker #1):** engine adapter module loads statically
       (no dynamic `.ts/.tsx` import in production per repo rule); ALL large
@@ -149,9 +149,9 @@ begins. Working files carry the detail.
             (headless = 32kHz; 48k run → M4 with mobile), CPU proxy (zero
             longtasks during activation; %-of-core worklet measure → M4).
       - [x] M1-10. Docs sync (plan, learnings, handoff, m1-notes).
-      - [ ] M1-11. Implementation review gate + Codex CLI review DONE
+      - [x] M1-11. Implementation review gate + Codex CLI review DONE
             (both FIX-FIRST, all findings resolved — see m1-notes gate
-            table); PR + merge on green CI pending.
+            table); PR #10 merged with green CI (merge 017e33c).
 - [ ] **M2 — Cents-offset + tuning-game compatibility in Grand mode** —
       per-mode frequency transform (cents ratio applied to `mode()`/`config()`
       params), cents jog wheel drives Grand mode; tuning-sim scoring unchanged.
