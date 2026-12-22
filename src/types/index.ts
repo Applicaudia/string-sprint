@@ -210,6 +210,18 @@ export interface PTASampleMeasurement {
 }
 
 // ---------------------------------------------------------------------------
+// Tone engine selection (Synth default / Grand physical model)
+// ---------------------------------------------------------------------------
+
+/** Which engine the store routes notes to. 'grand' is DEV-only until M4. */
+export type EngineId = 'synth' | 'grand';
+
+/** Lifecycle of the Grand engine payload. 'idle' = no Grand session;
+ *  'loading' = pick accepted, ~3.6MB payload fetch in flight; 'ready' =
+ *  engine live; 'error' = load failed (router reverted to Synth). */
+export type GrandEngineState = 'idle' | 'loading' | 'ready' | 'error';
+
+// ---------------------------------------------------------------------------
 // Sweep take (88-key sequential player for tuner test recordings)
 // ---------------------------------------------------------------------------
 

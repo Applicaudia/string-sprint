@@ -1,8 +1,9 @@
-Active: M0 Phase 4 (spike verify) | Item: S7 review gate running + open items (ear check, CPU, mobile)
+Active: M1 wrap | Item: commit → push → PR → merge on green CI (M1-11 tail)
 Epic plan: docs/plan-for-grand-mode.md
-Branch: feat/grand-mode
+Branch: feat/grand-engine-m1 (from main ffb7211)
 Open_grand reference clone: /tmp/open_grand (shallow, MIT)
-Done: S1-S6 (see grand-mode-m0-notes.md). S6 cents probe PASSED (+25.2¢ measured, JS float-patch of lune.bin Model layout, no engine change).
-Prod-build zero-byte check PASSED (S3; also fixed SW precache leak + PWA manifest base-path bugs). Detmold license correction folded into M1. Next: S7 gate verdict → resolve findings → open items (user ear check, CPU instrument, mobile) → M0 wrap commit → GO/NO-GO M1.
-Uncommitted: entire spike on feat/grand-mode (commit at M0 wrap after S7 + user OK).
+M1 build + gates DONE: implementation gate + Codex CLI both FIX-FIRST, all findings resolved (see m1-notes gate table). Ready-ack, activation guard, sweep rechecks, atomic tone drop, tab-stop fix, attribution complete (public/grand/NOTICE.md shipped).
+Gates at wrap: 255 Vitest ✅ tsc ✅ eslint ✅ precache clean (7 entries, 0 grand) prod picker hides Grand (D4) silent browser verification ✅ (pick→ready 386ms, gate never opened).
+Next: commit, push, PR, merge when CI green. Then M2 (cents offset + tuning-game compatibility).
+Constraint (standing): no audible speaker output during automated verification — analyser taps + gain-0 gate only.
 Blockers: none.

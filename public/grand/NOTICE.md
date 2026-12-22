@@ -1,8 +1,13 @@
-# Spike attribution — vendored open_grand assets
+# Attribution — vendored open_grand assets
 
-Spike-only copies from https://github.com/o-zhu/open_grand (shallow clone,
-2026-12-22). **All files in this directory are disposable spike material**;
-production integration (M1) re-vendors with the final license review.
+Production copies from https://github.com/o-zhu/open_grand (shallow clone,
+2026-12-22). Vendored verbatim into `src/vendor/grand/` (code + JSON fit
+params); runtime binaries live under `public/grand/` — `lune.wasm`,
+`lune.bin`, `mechanism.wasm`, and the AudioWorklet bundle
+`grand-worklet.bundle.js` (rebuilt from `src/audio/worklet.mjs` by
+`node src/vendor/grand/build.mjs`). The Grand (Model Sim) engine in the app
+uses these through `src/audio/grandEngine.ts`; user-visible attribution is
+in the in-app Help sheet (Credits & Licenses).
 
 ## Code files (MIT License — full text)
 
@@ -81,6 +86,8 @@ default spike settings (`hall: 2`, `mix: 0.38`) DO run the room convolution.
 > filtering, scaling the delay times, mixing multiple seating positions and
 > resampling. No endorsement is implied.
 
-M1 must decide: ship dry-only (would require a `-DROOM`-less lune build —
-a wasm rebuild via the pinned toolchain) or keep the room and treat this
-attribution as shipped. Either way this notice covers the spike.
+**M1 decision (D1): keep the room.** A dry-only build would require a
+`-DROOM`-less lune rebuild via a new wasm toolchain effort — rejected; the
+default settings (`hall: 2`, `mix: 0.38`) run the room convolution and the
+attribution above therefore ships with the engine (Help → Credits &
+Licenses).

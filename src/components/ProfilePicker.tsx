@@ -7,22 +7,20 @@ const PROFILE_KEYS: PianoProfileName[] = Object.values(PIANO_PROFILE_NAMES);
 /** Pseudo-profile value that selects the Grand physical engine. */
 export const GRAND_PROFILE_VALUE = 'grand';
 
-interface ProfilePickerProps {
-  /** DEV-only spike: offer the Grand (Model Sim) engine entry. */
-  showGrandOption?: boolean;
-  grandActive?: boolean;
-  onGrandPick?: () => void;
-  onGrandExit?: () => void;
-}
-
-export default function ProfilePicker({
-  showGrandOption = false,
-  grandActive = false,
-  onGrandPick,
-  onGrandExit,
-}: ProfilePickerProps) {
+export default function ProfilePicker() {
   const activeProfile = usePianoStore((s) => s.activeProfile);
+  const engine = usePianoStore((s) => s.engine);
+  const grandState = usePianoStore((s) => s.grandState);
+  const tuningSimPhase = usePianoStore((s) => s.tuningSimPhase);
+  const setEngine = usePianoStore((s) => s.setEngine);
   const setProfile = usePianoStore((s) => s.setProfile);
+
+  const grandActive = engine === 'grand';
+  const showGrandOption = import.meta.env.DEV;
+  // Grand ignores cents offsets (M2 scope): refuse the pick mid-game; the
+  // store guards too — this disabled state is the visible half.
+  const grandPickBlocked = tuningSimPhase !== 'idle';
+  const grandLoading = grandActive && grandState === 'loading';
 
   return (
     <select
@@ -30,9 +28,8 @@ export default function ProfilePicker({
       onChange={(e) => {
         const value = e.target.value;
         if (value === GRAND_PROFILE_VALUE) {
-          onGrandPick?.();
+          setEngine('grand');
         } else {
-          if (grandActive) onGrandExit?.();
           setProfile(value as PianoProfileName);
         }
       }}
@@ -51,7 +48,9 @@ export default function ProfilePicker({
       }}
     >
       {showGrandOption && (
-        <option value={GRAND_PROFILE_VALUE}>Grand (Model Sim)</option>
+        <option value={GRAND_PROFILE_VALUE} disabled={grandPickBlocked}>
+          {grandLoading ? 'Grand (loading…)' : 'Grand (Model Sim)'}
+        </option>
       )}
       {PROFILE_KEYS.map((key) => (
         <option key={key} value={key}>

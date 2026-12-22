@@ -15,17 +15,21 @@ export default defineConfig(({ mode }) => ({
       registerType: 'autoUpdate',
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
-        // Grand spike payload must not precache — fetched on first Grand
-        // activation only (epic: docs/plan-for-grand-mode.md, R8). Covers
-        // public/spike/* AND the lazily-imported vendor chunks Vite emits
-        // under assets/ (voicing/image/scale/sequence/action).
+        // Grand payload must not precache — fetched on first Grand activation
+        // only (epic: docs/plan-for-grand-mode.md, R8). Structural rule: ALL
+        // Grand-owned output lives either under grand/ (public runtime assets,
+        // copied from public/grand/ verbatim) or in chunks emitted from
+        // src/vendor/grand/ (Rollup names dynamic chunks after the module
+        // filename, whatever the source directory).
         globIgnores: [
-          '**/spike/**',
+          'grand/**',
+          '**/vendor/**',
           '**/voicing-*.js',
           '**/image-*.js',
           '**/scale-*.js',
           '**/sequence-*.js',
           '**/action-*.js',
+          '**/worklet-*.js',
         ],
       },
       includeAssets: ['icon.svg'],

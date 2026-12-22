@@ -87,6 +87,10 @@ export function useSweepPlayer(): UseSweepPlayerResult {
   const startSweep = useCallback(() => {
     const sequencer = getSequencer();
     if (sequencer.isRunning || startInFlightOwner !== null) return;
+    // Sweeps are Synth-only (plan R4): analytically clean tones with exact
+    // cents offsets — the Grand physical model cannot produce them. The UI
+    // hides the sweep controls in Grand; this guard covers any other caller.
+    if (usePianoStore.getState().engine !== 'synth') return;
 
     // Claim the run synchronously: stopSweep/pagehide/unmount arriving while
     // init()/wake-lock are in flight bump runToken, and every await below
@@ -101,11 +105,15 @@ export function useSweepPlayer(): UseSweepPlayerResult {
         // first attack is the worst failure. init() is idempotent.
         await init();
         if (isStale()) return;
+        // Engine recheck: the async init window leaves sweepPhase idle, so a
+        // Grand pick during it would otherwise let the take start and route
+        // its calibration tones through an engine that ignores cents (R4).
+        if (usePianoStore.getState().engine !== 'synth') return;
 
         // Local to this invocation: only adopted into the shared ref below if
         // this run is still current; a stale run releases its own sentinel.
         const sentinel = await requestWakeLock();
-        if (isStale()) {
+        if (isStale() || usePianoStore.getState().engine !== 'synth') {
           sentinel?.release().catch(() => {
             // Already released — nothing to do.
           });

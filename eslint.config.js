@@ -8,7 +8,16 @@ import globals from 'globals';
 
 export default [
   {
-    ignores: ['node_modules/**', 'dist/**', 'build/**', '**/*.config.js', '**/*.config.ts'],
+    ignores: [
+      'node_modules/**',
+      'dist/**',
+      'build/**',
+      '**/*.config.js',
+      '**/*.config.ts',
+      // Vendored upstream code kept verbatim (see src/vendor/grand/NOTICE.md)
+      // — not held to this repo's lint rules.
+      'src/vendor/**',
+    ],
   },
   js.configs.recommended,
   {

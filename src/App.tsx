@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { usePianoStore } from '@/store/pianoStore';
 import { useAudioEngine } from '@/hooks/useAudioEngine';
-import { getGrandSpike } from '@/spike/grandMode';
+import { ensureGrandLoaded, runEngineSync } from '@/audio/engineRouter';
 import VirtualKeyboard from '@/components/VirtualKeyboard';
 import KeyboardMinimap from '@/components/KeyboardMinimap';
 import BasslineControls from '@/components/BasslineControls';
@@ -21,7 +21,7 @@ import TuningSimResultsPanel from '@/components/TuningSimResultsPanel';
 export default function App() {
   const isAudioInitialized = usePianoStore((s) => s.isAudioInitialized);
   const ptaActive = usePTAStore((s) => s.ptaActive);
-  const { getEngine, init } = useAudioEngine();
+  const { init } = useAudioEngine();
 
   const masterVolume = usePianoStore((s) => s.masterVolume);
   const activeTones = usePianoStore((s) => s.activeTones);
@@ -35,38 +35,13 @@ export default function App() {
   const infiniteSustain = usePianoStore((s) => s.infiniteSustain);
   const setInfiniteSustain = usePianoStore((s) => s.setInfiniteSustain);
 
+  const engine = usePianoStore((s) => s.engine);
+  const grandState = usePianoStore((s) => s.grandState);
+  const grandError = usePianoStore((s) => s.grandError);
+
   const sweepPhase = usePianoStore((s) => s.sweepPhase);
 
-  // SPIKE (M0): dev-only Grand-mode toggle (import.meta.env.DEV guard — the
-  // plan forbids exposing the untested payload in production builds).
-  // Disposable; M1 replaces with the real engine seam.
-  const [grandSpikeOn, setGrandSpikeOn] = useState(false);
-  const enterGrandSpike = () => {
-    void getGrandSpike()
-      .load()
-      .then(() => {
-        // Hand off held notes: stop them on the Synth engine; the store
-        // effect replays them on Grand (avoids stuck Synth notes).
-        const synth = getEngine();
-        for (const midi of synth.activeToneKeys()) synth.stopTone(midi);
-        setGrandSpikeOn(true);
-        // Human activation = listening intent. Ramp the output gate open
-        // (0.5s fade-in). Automated verification stays silent by calling
-        // muteAgain() right after enabling — see M0 notes S4.
-        getGrandSpike().unmuteForEarCheck();
-      })
-      .catch((err: Error) => {
-        console.error('Grand spike load failed:', err);
-        alert(`Grand spike load failed: ${err.message}`);
-      });
-  };
-  const exitGrandSpike = () => {
-    const grand = getGrandSpike();
-    for (const midi of grand.activeToneKeys()) grand.stopTone(midi);
-    grand.setSustain(false);
-    grand.muteAgain(); // never leave the speaker gate open between sessions
-    setGrandSpikeOn(false);
-  };
+  const grandActive = engine === 'grand';
 
   // Mounted exactly once at App top level — the hook owns the sequencer and
   // the pagehide/visibilitychange lifecycle (see useSweepPlayer.ts note).
@@ -96,48 +71,20 @@ export default function App() {
     return removeListeners;
   }, [init]);
 
-  // Sync activeTones → active engine (synth by default, grand spike when on)
+  // SINGLE engine-router effect: kicks the async Grand payload load when a
+  // pick enters the loading state, then reconciles tones/sustain/volume onto
+  // the store-selected engine (handoff on engine change = re-strike).
   useEffect(() => {
-    const engine = grandSpikeOn
-      ? getGrandSpike()
-      : isAudioInitialized
-        ? getEngine()
-        : null;
-    if (!engine) return;
-    const sustain = usePianoStore.getState().infiniteSustain;
-
-    // Play tones that are in store but not in engine
-    for (const [midi, config] of activeTones) {
-      if (!engine.isToneActive(midi)) {
-        const useSustain = config.infiniteSustain !== undefined ? config.infiniteSustain : sustain;
-        engine.playTone(midi, config, useSustain);
-      }
-    }
-    // Stop tones that are in engine but not in store
-    for (const midi of engine.activeToneKeys()) {
-      if (!activeTones.has(midi)) {
-        engine.stopTone(midi);
-      }
-    }
-  }, [activeTones, isAudioInitialized, getEngine, grandSpikeOn]);
-
-  // Sync master volume → active engine
-  useEffect(() => {
-    if (grandSpikeOn) getGrandSpike().setMasterVolume(masterVolume);
-    else if (isAudioInitialized) getEngine().setMasterVolume(masterVolume);
-  }, [masterVolume, isAudioInitialized, getEngine, grandSpikeOn]);
-
-  // Grand spike sustain follows the ∞ Sustain checkbox
-  useEffect(() => {
-    if (grandSpikeOn) getGrandSpike().setSustain(infiniteSustain);
-  }, [infiniteSustain, grandSpikeOn]);
+    ensureGrandLoaded();
+    runEngineSync();
+  }, [engine, grandState, activeTones, masterVolume, infiniteSustain, isAudioInitialized]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', width: '100%', height: '100%', overflow: 'hidden' }}>
       <div
         id="fakepiano-app"
         className={
-          sweepActive ? 'sweep-guard-active' : grandSpikeOn ? 'grand-active' : undefined
+          sweepActive ? 'sweep-guard-active' : grandActive ? 'grand-active' : undefined
         }
         /* inert blocks Tab focus / Enter activation reaching background
            controls during a take (pointer-events alone misses keyboard).
@@ -149,11 +96,13 @@ export default function App() {
             Grand mode: no synth-only note/partial controls here — the strip
             names the active instrument instead. */}
         <section className="tuner-area" data-testid="tuner-area">
-          {grandSpikeOn ? (
+          {grandActive ? (
             <div className="grand-mode-strip" data-testid="grand-mode-strip">
               <span className="grand-mode-name">Concert Grand</span>
               <span className="grand-mode-detail">
-                88-key acoustic model · synth-only controls hidden
+                {grandState === 'loading'
+                  ? 'Loading physical model…'
+                  : '88-key acoustic model · synth-only controls hidden'}
               </span>
             </div>
           ) : (
@@ -167,12 +116,7 @@ export default function App() {
         {/* Controls bar — title, profile/engine picker, volume, actions */}
         <section className="controls-bar" data-testid="controls-bar">
           <span className="controls-bar-title">Fake Piano</span>
-          <ProfilePicker
-            showGrandOption={import.meta.env.DEV}
-            grandActive={grandSpikeOn}
-            onGrandPick={enterGrandSpike}
-            onGrandExit={exitGrandSpike}
-          />
+          <ProfilePicker />
           <label className="controls-bar-volume">
             <span style={{ fontSize: 11, opacity: 0.7 }}>
               Vol {Math.round(masterVolume * 100)}%
@@ -196,7 +140,7 @@ export default function App() {
             <span style={{ opacity: 0.8 }}>∞ Sustain</span>
           </label>
           <span style={{ flex: 1 }} />
-          {!isPlaying && !grandSpikeOn && (
+          {!isPlaying && !grandActive && (
             <button
               onClick={resetTuning}
               className="controls-bar-btn"
@@ -204,7 +148,7 @@ export default function App() {
               Reset Tuning
             </button>
           )}
-          {!grandSpikeOn && (
+          {!grandActive && (
             <button
               onClick={toggleBCurveEditor}
               className={`controls-bar-btn${isBCurveEditorOpen ? ' active' : ''}`}
@@ -223,8 +167,16 @@ export default function App() {
           </button>
         </section>
 
-        {/* Tuning sim area — M2 scope in Grand mode; hidden in the spike */}
-        {!grandSpikeOn && (
+        {/* Grand load failure — inline notice (store state, never alert()).
+            The router has already reverted to Synth; this just says why. */}
+        {grandError && (
+          <div className="grand-error-notice" role="alert" data-testid="grand-error-notice">
+            Grand engine unavailable: {grandError} — Synth engine active.
+          </div>
+        )}
+
+        {/* Tuning sim area — M2 scope in Grand mode; hidden meanwhile */}
+        {!grandActive && (
           <section className="tuning-sim-area" data-testid="tuning-sim-area">
             <TuningSimPanel />
           </section>
@@ -243,13 +195,13 @@ export default function App() {
         </div>
 
         {/* Bassline buttons — synth-only (custom tones); hidden in Grand */}
-        {!grandSpikeOn && <BasslineControls />}
+        {!grandActive && <BasslineControls />}
 
         {/* Sweep take controls — Synth-only (plan R4); hidden in Grand */}
-        {!grandSpikeOn && <SweepControls onStart={startSweep} />}
+        {!grandActive && <SweepControls onStart={startSweep} />}
 
         {/* B Curve editor overlay */}
-        {!grandSpikeOn && <BCurveEditor />}
+        {!grandActive && <BCurveEditor />}
 
         {/* Help overlay */}
         <HelpSheet />

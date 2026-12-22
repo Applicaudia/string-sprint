@@ -1,7 +1,8 @@
-// SPIKE (M0, disposable): type declarations for vendored open_grand JS.
-// Production (M1) gives these modules real types or ports them to TS.
-declare module '*/spike/grand/src/audio/voicing.mjs' {
-  
+// Type declarations for the vendored open_grand JS modules (src/vendor/grand/).
+// The vendor tree is upstream .mjs kept verbatim (see NOTICE.md there) — these
+// ambient declarations give the adapter (src/audio/grandEngine.ts) typed access.
+declare module '*/vendor/grand/src/audio/voicing.mjs' {
+
   export function makeDSP(
     module: WebAssembly.Module,
     scale: unknown[],
@@ -12,7 +13,7 @@ declare module '*/spike/grand/src/audio/voicing.mjs' {
   ): { d: unknown } & Record<string, unknown>;
 }
 
-declare module '*/spike/grand/src/audio/image.mjs' {
+declare module '*/vendor/grand/src/audio/image.mjs' {
   export function mechanismImage(
     module: WebAssembly.Module,
     d: unknown,
@@ -25,12 +26,12 @@ declare module '*/spike/grand/src/audio/image.mjs' {
   };
 }
 
-declare module '*/spike/grand/src/audio/scale.mjs' {
+declare module '*/vendor/grand/src/audio/scale.mjs' {
   export const scale: Record<string, number>[];
   export const blows: number[];
 }
 
-declare module '*/spike/grand/src/audio/sequence.mjs' {
+declare module '*/vendor/grand/src/audio/sequence.mjs' {
   export const settings: {
     hall: number;
     concert: boolean;
@@ -42,8 +43,8 @@ declare module '*/spike/grand/src/audio/sequence.mjs' {
   export function playerGain(volume: number): number;
 }
 
-declare module '*/spike/grand/src/audio/model.json' {
+declare module '*/vendor/grand/src/audio/model.json' {
   const fit: Record<string, unknown>;
-  
+
   export default fit;
 }
