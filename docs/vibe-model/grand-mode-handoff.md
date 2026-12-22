@@ -1,10 +1,9 @@
-Active: M2 Phase 2 | Item: planning gate running on M2 design (D5–D7, M2-1..8)
+Active: M2 Phase 4 | Item: PR #11 open, CI monitor armed — merge on green (M2-8 tail)
 Epic plan: docs/plan-for-grand-mode.md
-Branch: main (M1 merge 017e33c + wrap 533c9da)
+Branch: main (M2 design 39e711d; M1 shipped PR #10)
 Open_grand reference clone: /tmp/open_grand (shallow, MIT)
-M2 decisions: D5 0¢ = fitted stretch (USER DECIDED 2026-12-22 — Grand stays a real piano, game gains 'grand' targets mode, Synth game unchanged); D6 retune = node re-construction with patched params copy (explorer-verified: no vendored retune message exists, model immutable post-init, processorOptions clone → pristine copy reusable); D7 debounce ~250ms + router re-strike via onRetune, re-attack artifact accepted.
-Explorer facts (grand retune path): worklet protocol = standby/dispose/display/settings/inspect/watchPlate/recycle/play/stop/live — none touches model bytes or init(); Lune ctor does instantiate+params-copy+init (lune.mjs:17-21); settings are live-applied, model changes only via construction; parameters ArrayBuffer NOT detached (pristine main-thread copy reusable); adapter must retain module/img/luneCode/params (currently dropped).
-S6 math: patch curve[i].freq + that key's mode f floats before init; +25.2¢ measured. Live mid-sustain retune impossible (poles + reset).
-Next: gate verdict → resolve → Phase 3 build (M2-1..M2-6) → silent verify (M2-7) → gates/Codex/PR (M2-8).
+M2 build + gates DONE (staged, then fix round applied): grandRetune.ts (patch math + RetuneCoordinator D11 serialization + hardened validation), GrandEngine (coordinator-backed retune, connectNode owns cleanup, connect→ack order), engineRouter separate retune effect (no debounce starvation), store game-in-Grand (88-key game scope, selection clamp), NoteSelector Grand-aware (B/partials hidden, Hz labeled ET), Reset Tuning visible in Grand. Both M2 review gates FIX-FIRST → all resolved (m2-notes gate table; Codex independently verified patch math byte-exact against shipped binary).
+Gates now: 272 Vitest ✅ tsc ✅ eslint ✅ precache clean ✅. Live silent verification: +25¢ → +26.6¢, mid-swap reset honored (Codex HIGH scenario), pristine restore exact, console clean.
+Next: commit, PR, merge green. Then M3 (feature gating, velocity mapping, PWA offline decision) or iteration review per plan.
 Constraint (standing): no audible speaker output during automated verification — analyser taps + gain-0 gate only.
 Blockers: none.

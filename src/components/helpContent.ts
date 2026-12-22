@@ -57,7 +57,7 @@ export const HELP_SECTIONS: HelpSection[] = [
       'Tap "Commit" to lock in that key and move to the next.',
       'When you’re done, tap "Reveal Results" for a grade (A+ to F).',
     ],
-    tip: 'You need a second device running Strobopro — Fake Piano gives you no cents readout during the game on purpose.',
+    tip: 'You need a second device running Strobopro — Fake Piano gives you no cents readout during the game on purpose. In Grand (Model Sim) mode the same game plays a fitted concert grand: the target is 0 cents on that piano’s own stretched tuning (dial each key back to the instrument’s pitch, not to equal temperament).',
   },
   {
     id: 'calibration-test',
@@ -90,7 +90,7 @@ export const HELP_SECTIONS: HelpSection[] = [
       'A cent is 1/100th of a semitone (the distance between two adjacent keys). The Cents jog wheel lets you fine-tune the selected note’s pitch from −100 to +100 cents, at 0.1-cent precision.',
       'Drag left/right to adjust; faster drags move further, and momentum carries after release. The readout turns green when the note is within ±0.1 cents of in-tune.',
     ],
-    tip: 'Keyboard shortcuts: Q/A = ±1¢, W/S = ±0.1¢, E/D = ±0.01¢, R = reset.',
+    tip: 'Keyboard shortcuts: Q/A = ±1¢, W/S = ±0.1¢, E/D = ±0.01¢, R = reset. In Grand (Model Sim) mode the offset is relative to the fitted piano’s own pitch — the A4 reference setting does not apply to that engine.',
   },
   {
     id: 'partials',

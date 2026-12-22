@@ -11,15 +11,16 @@ export default function ProfilePicker() {
   const activeProfile = usePianoStore((s) => s.activeProfile);
   const engine = usePianoStore((s) => s.engine);
   const grandState = usePianoStore((s) => s.grandState);
-  const tuningSimPhase = usePianoStore((s) => s.tuningSimPhase);
+  const sweepPhase = usePianoStore((s) => s.sweepPhase);
   const setEngine = usePianoStore((s) => s.setEngine);
   const setProfile = usePianoStore((s) => s.setProfile);
 
   const grandActive = engine === 'grand';
   const showGrandOption = import.meta.env.DEV;
-  // Grand ignores cents offsets (M2 scope): refuse the pick mid-game; the
-  // store guards too — this disabled state is the visible half.
-  const grandPickBlocked = tuningSimPhase !== 'idle';
+  // Sweep takes are Synth-only (R4): refuse the pick mid-take; the store
+  // guards too — this disabled state is the visible half. The tuning game is
+  // allowed in Grand since M2.
+  const grandPickBlocked = sweepPhase !== 'idle';
   const grandLoading = grandActive && grandState === 'loading';
 
   return (

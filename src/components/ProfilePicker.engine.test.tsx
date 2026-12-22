@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import ProfilePicker from '@/components/ProfilePicker';
 import { usePianoStore } from '@/store/pianoStore';
 
@@ -30,14 +30,26 @@ describe('ProfilePicker engine gating', () => {
     expect(usePianoStore.getState().grandState).toBe('loading');
   });
 
-  it('blocks the Grand entry while the tuning game is playing', () => {
-    usePianoStore.setState({ tuningSimPhase: 'playing' });
+  it('blocks the Grand entry while a sweep take runs (but allows the tuning game)', () => {
+    usePianoStore.setState({ sweepPhase: 'holding' });
     render(<ProfilePicker />);
     const picker = screen.getByTestId('profile-picker');
     const option = picker.querySelector('option[value="grand"]') as HTMLOptionElement;
     expect(option.disabled).toBe(true);
     fireEvent.change(picker, { target: { value: 'grand' } });
     expect(usePianoStore.getState().engine).toBe('synth');
+
+    // Game + Grand is legal (M2): the option must be genuinely selectable —
+    // a change event can force a disabled option, so assert enabled first.
+    act(() => {
+      usePianoStore.setState({ sweepPhase: 'idle', tuningSimPhase: 'playing' });
+    });
+    expect(
+      (screen.getByTestId('profile-picker').querySelector('option[value="grand"]') as HTMLOptionElement)
+        .disabled,
+    ).toBe(false);
+    fireEvent.change(screen.getByTestId('profile-picker'), { target: { value: 'grand' } });
+    expect(usePianoStore.getState().engine).toBe('grand');
   });
 
   it('shows the loading label while the payload fetches', () => {

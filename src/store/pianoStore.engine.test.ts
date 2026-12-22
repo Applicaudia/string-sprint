@@ -49,10 +49,10 @@ describe('engine selection guards', () => {
     expect(usePianoStore.getState().engine).toBe('synth');
   });
 
-  it('refuses Grand while the tuning game is playing', () => {
+  it('refuses Grand while a sweep take runs but ALLOWS it during the tuning game (M2)', () => {
     usePianoStore.setState({ tuningSimPhase: 'playing' });
     usePianoStore.getState().setEngine('grand');
-    expect(usePianoStore.getState().engine).toBe('synth');
+    expect(usePianoStore.getState().engine).toBe('grand'); // game + Grand is legal
   });
 
   it('refuses Grand in production builds (import.meta.env.DEV gate)', () => {

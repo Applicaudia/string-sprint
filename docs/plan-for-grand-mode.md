@@ -153,9 +153,10 @@ begins. Working files carry the detail.
             (both FIX-FIRST, all findings resolved — see m1-notes gate
             table); PR #10 merged with green CI (merge 017e33c).
 - [ ] **M2 — Cents-offset + tuning-game compatibility in Grand mode** —
-      per-key cents transform (JS float patch of the lune.bin Model: per-key
-      `curve[i].freq` + that key's mode `f` floats, S6-proven math), cents jog
-      wheel drives Grand mode; tuning game playable in Grand.
+      per-key cents transform (JS float patch of the lune.bin Model: the key's
+      mode `f` floats across all five strike layers — pitch lives entirely in
+      modes, per D9), cents jog wheel drives Grand mode; tuning game playable
+      in Grand.
 
       ### M2 checklist (expanded at milestone start 2026-12-22)
 
@@ -207,21 +208,21 @@ begins. Working files carry the detail.
             dispose old; all-zero cents map skips the swap entirely.
 
       Build:
-      - [ ] M2-1. Math module (pure, unit-testable): patch function
+      - [x] M2-1. Math module (pure, unit-testable): patch function
             (pristine bytes + cents map → patched bytes; modes-only pitch
             per D9, curve freq kept consistent), branch-table validation.
-      - [ ] M2-2. GrandEngine: retain pristine params + module/img/luneCode;
+      - [x] M2-2. GrandEngine: retain pristine params + module/img/luneCode;
             retune(centsByMidi) with the D10/D11 lifecycle (clear active +
             sustain, onRetune callback, ordered swap, generation guard,
             zero-skip); retune only when ready.
-      - [ ] M2-3. engineRouter: wire onRetune → runEngineSync (auto re-strike
+      - [x] M2-3. engineRouter: wire onRetune → runEngineSync (auto re-strike
             of held store tones); debounced retune scheduling on key-offset
             changes while engine==='grand' && ready + on ready transition.
-      - [ ] M2-4. Store/game: remove tuningSimPhase pick-block (game allowed
+      - [x] M2-4. Store/game: remove tuningSimPhase pick-block (game allowed
             in Grand); targets stay 0 in both engines (D8); NO retune on
             reveal (offsets preserved, backToPlaying flow identical to
             Synth — gate 8); stopTuningSim/resetTuning retune to 0.
-      - [ ] M2-5. UX: restore NoteSelector + CentsJogWheel + TuningSimPanel
+      - [x] M2-5. UX: restore NoteSelector + CentsJogWheel + TuningSimPanel
             in Grand (jog now drives pitch); Calibration Test (PTA) button
             hidden in Grand (gate 7 — its wizard rewrites B-profile state and
             would exit Grand mid-run); grand-active CSS row template updated
@@ -229,20 +230,21 @@ begins. Working files carry the detail.
             sweeps stay hidden (R4/R5 unchanged); Help text: Grand game =
             "tune back to the piano's own pitch", referenceFreq is
             Grand-irrelevant (gate 9).
-      - [ ] M2-6. Tests: patch-math unit (branch bounds, union coverage,
+      - [x] M2-6. Tests: patch-math unit (branch bounds, union coverage,
             idempotency, zero-skip), retune lifecycle (active cleared,
             sustain reset, re-strike follows), store game-in-Grand
             (pick-block removal, reveal preserves offsets), debounce +
             latest-wins serialization.
-      - [ ] M2-7. Silent browser verification: gate closed throughout — call
+      - [x] M2-7. Silent browser verification: gate closed throughout — call
             muteAgain() immediately after activation (router auto-unmutes on
             load success); pitch-shift measurement via a verification-owned
             AnalyserNode (fftSize 32768) on the pre-gate node — ±25¢ at A4 is
             6.4 Hz vs ~15.6 Hz bins at fftSize 2048/32kHz (gate 10); game
             round in Grand; re-strike artifact observed; zero-swap check on
             all-zero offsets.
-      - [ ] M2-8. Docs sync + implementation review gate + Codex CLI review
-            + PR + merge on green CI.
+      - [ ] M2-8. Docs sync ✅ + implementation review gate ✅ + Codex CLI
+            review ✅ (both FIX-FIRST, all resolved — m2-notes gate table);
+            PR + merge on green CI pending.
 - [ ] **M3 — Feature gating + PWA/offline + polish** — sweeps restricted to
       Synth mode; B-curve editor + profile picker hidden in Grand mode
       (decide + record: what happens to existing profile/B settings and

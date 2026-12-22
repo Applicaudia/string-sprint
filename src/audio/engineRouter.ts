@@ -45,8 +45,35 @@ export function initSynth(): Promise<void> {
 
 let grand: GrandEngine | null = null;
 export function getGrandEngine(): GrandEngine {
-  if (!grand) grand = new GrandEngine();
+  if (!grand) {
+    grand = new GrandEngine();
+    // Retune clears voices — the router re-strikes held store tones
+    // through the same diff path as an engine handoff.
+    grand.onRetune = () => runEngineSync();
+  }
   return grand;
+}
+
+/** Debounced retune scheduler (M2 D7): key-offset commits land at high
+ *  frequency while the jog wheel drags; the physical model can only apply a
+ *  new tuning by rebuilding the worklet node, so commits coalesce to one
+ *  swap ~250ms after the last change. */
+const RETUNE_DEBOUNCE_MS = 250;
+let retuneTimer: ReturnType<typeof setTimeout> | null = null;
+export function scheduleGrandRetune(): void {
+  const s = usePianoStore.getState();
+  if (s.engine !== 'grand' || s.grandState !== 'ready') return;
+  if (retuneTimer) clearTimeout(retuneTimer);
+  retuneTimer = setTimeout(() => {
+    retuneTimer = null;
+    const st = usePianoStore.getState();
+    if (st.engine !== 'grand' || st.grandState !== 'ready') return;
+    const cents = new Map<number, number>();
+    for (const key of st.keys) {
+      if (key.centsOffset !== 0) cents.set(key.midiNote, key.centsOffset);
+    }
+    getGrandEngine().retune(cents);
+  }, RETUNE_DEBOUNCE_MS);
 }
 
 /** Engine currently receiving notes, or null before audio init / during the
@@ -118,6 +145,10 @@ export function ensureGrandLoaded(): void {
         return;
       }
       st.grandLoadSucceeded();
+      // Initial retune (gate finding 4): offsets changed while the payload
+      // loaded (or pre-existing offsets) must be applied to the fresh engine;
+      // the debounce dedupes with any change that follows.
+      scheduleGrandRetune();
       // The pick was a user gesture = listening intent: ramp the output gate
       // open (0.5s fade-in). Automated verification stays silent by calling
       // muteAgain() right after enabling (M0 notes S4).
@@ -144,5 +175,6 @@ if (import.meta.env.DEV) {
     getGrandEngine,
     getSynthEngine,
     getCurrentEngine,
+    store: usePianoStore,
   };
 }

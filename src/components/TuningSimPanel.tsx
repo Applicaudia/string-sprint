@@ -22,6 +22,7 @@ export default function TuningSimPanel() {
   const startTuningSim = usePianoStore((s) => s.startTuningSim);
   const openHelp = usePianoStore((s) => s.openHelp);
   const startPTAMode = usePTAStore((s) => s.startPTAMode);
+  const grandActive = usePianoStore((s) => s.engine === 'grand');
 
   if (tuningSimPhase !== 'idle') {
     return <TuningSimGameBar />;
@@ -69,39 +70,43 @@ export default function TuningSimPanel() {
         </button>
       </div>
 
-      <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 4 }}>
-        <button
-          onClick={startPTAMode}
-          style={{
-            flex: 1,
-            background: 'var(--color-surface)',
-            border: '1px solid var(--color-accent)',
-            borderRadius: 8,
-            color: 'var(--color-accent)',
-            fontSize: 13,
-            fontWeight: 600,
-            padding: '8px 16px',
-            cursor: 'pointer',
-            fontFamily: 'inherit',
-            whiteSpace: 'nowrap',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 8,
-          }}
-        >
-          <span style={{ fontSize: 16 }}>🔬</span>
-          Calibration Test
-        </button>
-        <button
-          onClick={() => openHelp('calibration-test')}
-          aria-label="What is the Calibration Test?"
-          title="What is the Calibration Test?"
-          style={infoButtonStyle}
-        >
-          ?
-        </button>
-      </div>
+      {/* Calibration Test hidden in Grand mode: the PTA wizard rewrites
+          B-profile state (Synth-only truth) and would exit Grand mid-run. */}
+      {!grandActive && (
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 4 }}>
+          <button
+            onClick={startPTAMode}
+            style={{
+              flex: 1,
+              background: 'var(--color-surface)',
+              border: '1px solid var(--color-accent)',
+              borderRadius: 8,
+              color: 'var(--color-accent)',
+              fontSize: 13,
+              fontWeight: 600,
+              padding: '8px 16px',
+              cursor: 'pointer',
+              fontFamily: 'inherit',
+              whiteSpace: 'nowrap',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 8,
+            }}
+          >
+            <span style={{ fontSize: 16 }}>🔬</span>
+            Calibration Test
+          </button>
+          <button
+            onClick={() => openHelp('calibration-test')}
+            aria-label="What is the Calibration Test?"
+            title="What is the Calibration Test?"
+            style={infoButtonStyle}
+          >
+            ?
+          </button>
+        </div>
+      )}
     </div>
   );
 }

@@ -112,28 +112,6 @@ html, body, #root {
   box-sizing: border-box;
 }
 
-/* Grand Mode strip — names the active instrument in the tuner row */
-.grand-mode-strip {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  text-align: center;
-}
-
-.grand-mode-name {
-  font-size: 1.25rem;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  color: var(--color-accent);
-}
-
-.grand-mode-detail {
-  font-size: 0.8rem;
-  color: var(--color-text-dim);
-}
-
 /* Grand load-failure notice — inline, between controls bar and sim area */
 .grand-error-notice {
   padding: 8px 16px;
@@ -427,13 +405,6 @@ html, body, #root {
   overflow-y: hidden;
   background-color: var(--color-bg);
   -webkit-overflow-scrolling: touch;
-}
-
-/* Grand mode: synth-only panels (tuning sim, basslines, sweeps) are hidden —
-   four children remain (tuner, controls, minimap, keyboard); the keyboard
-   row takes the freed space instead of leaving a dead void. */
-#fakepiano-app.grand-active {
-  grid-template-rows: auto auto 10px minmax(120px, 1fr);
 }
 
 /* Visible, grabbable horizontal scrollbar for the keyboard */
