@@ -1,6 +1,7 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { usePianoStore } from '@/store/pianoStore';
 import { useAudioEngine } from '@/hooks/useAudioEngine';
+import { getGrandSpike } from '@/spike/grandMode';
 import VirtualKeyboard from '@/components/VirtualKeyboard';
 import KeyboardMinimap from '@/components/KeyboardMinimap';
 import BasslineControls from '@/components/BasslineControls';
@@ -36,6 +37,34 @@ export default function App() {
 
   const sweepPhase = usePianoStore((s) => s.sweepPhase);
 
+  // SPIKE (M0): dev-only Grand-mode toggle (import.meta.env.DEV guard — the
+  // plan forbids exposing the untested payload in production builds).
+  // Disposable; M1 replaces with the real engine seam.
+  const [grandSpikeOn, setGrandSpikeOn] = useState(false);
+  const toggleGrandSpike = () => {
+    if (grandSpikeOn) {
+      const grand = getGrandSpike();
+      for (const midi of grand.activeToneKeys()) grand.stopTone(midi);
+      grand.setSustain(false);
+      grand.muteAgain(); // never leave the speaker gate open between sessions
+      setGrandSpikeOn(false);
+      return;
+    }
+    void getGrandSpike()
+      .load()
+      .then(() => {
+        // Hand off held notes: stop them on the Synth engine; the store
+        // effect replays them on Grand (avoids stuck Synth notes).
+        const synth = getEngine();
+        for (const midi of synth.activeToneKeys()) synth.stopTone(midi);
+        setGrandSpikeOn(true);
+      })
+      .catch((err: Error) => {
+        console.error('Grand spike load failed:', err);
+        alert(`Grand spike load failed: ${err.message}`);
+      });
+  };
+
   // Mounted exactly once at App top level — the hook owns the sequencer and
   // the pagehide/visibilitychange lifecycle (see useSweepPlayer.ts note).
   const { startSweep, stopSweep } = useSweepPlayer();
@@ -64,10 +93,14 @@ export default function App() {
     return removeListeners;
   }, [init]);
 
-  // Sync activeTones → AudioEngine
+  // Sync activeTones → active engine (synth by default, grand spike when on)
   useEffect(() => {
-    if (!isAudioInitialized) return;
-    const engine = getEngine();
+    const engine = grandSpikeOn
+      ? getGrandSpike()
+      : isAudioInitialized
+        ? getEngine()
+        : null;
+    if (!engine) return;
     const sustain = usePianoStore.getState().infiniteSustain;
 
     // Play tones that are in store but not in engine
@@ -83,13 +116,18 @@ export default function App() {
         engine.stopTone(midi);
       }
     }
-  }, [activeTones, isAudioInitialized, getEngine]);
+  }, [activeTones, isAudioInitialized, getEngine, grandSpikeOn]);
 
-  // Sync master volume → AudioEngine
+  // Sync master volume → active engine
   useEffect(() => {
-    if (!isAudioInitialized) return;
-    getEngine().setMasterVolume(masterVolume);
-  }, [masterVolume, isAudioInitialized, getEngine]);
+    if (grandSpikeOn) getGrandSpike().setMasterVolume(masterVolume);
+    else if (isAudioInitialized) getEngine().setMasterVolume(masterVolume);
+  }, [masterVolume, isAudioInitialized, getEngine, grandSpikeOn]);
+
+  // Grand spike sustain follows the ∞ Sustain checkbox
+  useEffect(() => {
+    if (grandSpikeOn) getGrandSpike().setSustain(infiniteSustain);
+  }, [infiniteSustain, grandSpikeOn]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', width: '100%', height: '100%', overflow: 'hidden' }}>
@@ -149,6 +187,15 @@ export default function App() {
           >
             B Curve
           </button>
+          {import.meta.env.DEV && (
+            <button
+              onClick={toggleGrandSpike}
+              className={`controls-bar-btn${grandSpikeOn ? ' active' : ''}`}
+              title="Spike: open_grand physical engine (M0)"
+            >
+              Grand
+            </button>
+          )}
           <button
             onClick={() => openHelp()}
             className="controls-bar-btn"
