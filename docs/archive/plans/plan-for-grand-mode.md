@@ -397,8 +397,17 @@ begins. Working files carry the detail.
             `docs/vibe-model/archive/` (m4-notes must be COMMITTED during
             the milestone — git mv needs tracked sources; planning-gate
             finding 4); tech-debt pass.
-      - [ ] M4-7. Implementation review gate + Codex CLI review + PR +
-            merge on green CI.
+      - [x] M4-7. Implementation review gate + Codex CLI review + PR +
+            merge on green CI — DONE 2026-12-22: both gates FIX-FIRST
+            (Codex: monophonic-chord harness bug, idle-window CPU bracket,
+            game-spec gesture, weak offline readiness assertions, sweep-end
+            reconcile recursion, dropout detector; impl gate: CPU window
+            overlapped, stale refs) — ALL resolved (commit e30a56f: honest
+            4-voice harnesses + recursion guard + hardened specs). S5
+            re-verified GO on corrected harnesses (desktop 4/4 voices,
+            0 dropouts, CPU 6.9%; Mate 4/4, 0 dropouts, 48kHz). PR #13
+            merged green (93a94e7, branch deleted); e2e ran green in CI
+            ahead of the SFTP deploy. Epic CLOSED.
 
 ## M0 spike checklist (expand now — spike starts immediately)
 

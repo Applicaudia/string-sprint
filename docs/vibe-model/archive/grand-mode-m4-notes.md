@@ -55,9 +55,9 @@ documented fallback, decision recorded here.
 | Gate | Agent | Date | Verdict | Findings → resolution |
 |---|---|---|---|---|
 | Planning gate | fresh review subagent | 2026-12-22 | FIX-FIRST → all 5 resolved in plan/notes | 1. D16 split: probe-fail hides option, load-fail keeps it (M1 retry contract preserved; probe synchronous — no flicker); 2. probe-fallback e2e forced via addInitScript stub + injectable probe result in pianoStore (replaces DEV-env test); 3. pin browser at M4-3 start + headless contingency: run positive Grand specs headed, never weaken probe; 4. commit m4-notes during milestone (git mv needs tracked sources) + archive dest named docs/vibe-model/archive/; 5. CI: e2e before SFTP deploy, artifacts failure()-only ≤7d, playwright install --with-deps chromium |
-| (implementation gate) | (pending) | | | |
-| (Codex CLI review) | (pending) | | | |
-| (PR + merge) | (pending) | | | |
+| Implementation gate | fresh review subagent | 2026-12-22 | FIX-FIRST → resolved | F1 CPU bracket measured idle window (fixed: wraps the chord, correct seconds units); L1 two stale pre-archive refs (vite.config.ts, typescript-guidelines.md — fixed); L2 harness default URL contradicted DEV requirement (fixed); nits: duplicate target check (removed), StrictMode probe (moved to bootstrap) |
+| Codex CLI review | codex exec | 2026-12-22 | FIX-FIRST (4 HIGH, 3 MED, 2 LOW, 1 NIT) → ALL resolved | HIGH 1 harnesses measured ONE voice (monophonic store; now 4 engine-level voices + assert active); HIGH 2 CPU idle-window + /1000 unit error (fixed); HIGH 3 practice spec clicked "Tuning Practice" as gesture (starts the game — neutral key-tap now, explicit single start, selection before Commit); HIGH 4 offline readiness asserted on option text (identical in loading/ready/error — now select VALUE + loading label + Grand-only keyboard + no error banner); MED 5 no-SW-wait claim overreach (reworded; deterministic race = post-epic hardening); MED 6 dropout detector silence-passed + global-peak mismatch (timestamped steady-state + weak-signal hard fail); MED 7 sweep-end reconcile infinite recursion (prevPhase-before-write — real bug, would stack-overflow on first MIDI-pedal sweep end); LOW 8 StrictMode probe, LOW 9 default URL, NIT dup check |
+| PR + merge | PR #13 | 2026-12-22 | merged green (93a94e7) | e2e green in CI ahead of SFTP deploy; branch deleted; epic closed |
 
 ## Evidence log
 
