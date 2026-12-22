@@ -91,6 +91,14 @@ export class GrandSpikeEngine {
         playerGain: sequenceMod.playerGain,
       };
       const ctx = new AudioContext();
+      // AudioWorklet requires a secure context (localhost or HTTPS) — on a
+      // plain-HTTP LAN address the property is simply absent.
+      if (!ctx.audioWorklet) {
+        void ctx.close();
+        throw new Error(
+          'AudioWorklet unavailable — this page is not a secure context. Serve over HTTPS (npm run dev:lan) or use localhost.',
+        );
+      }
       const module = await WebAssembly.compile(mechanismBytes);
       // The string fit runs on the main thread (player.mjs fallback path).
       // Cost measured in spike S5.

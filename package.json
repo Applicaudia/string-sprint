@@ -11,7 +11,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "eslint src/",
-    "spike:grand:build": "node spike/grand/build.mjs"
+    "spike:grand:build": "node spike/grand/build.mjs",
+    "dev:lan": "vite --mode lan"
   },
   "dependencies": {
     "react": "^19.1.0",
@@ -27,6 +28,7 @@
     "@types/react-dom": "^19.1.9",
     "@typescript-eslint/eslint-plugin": "^8.24.0",
     "@typescript-eslint/parser": "^8.24.0",
+    "@vitejs/plugin-basic-ssl": "^2.3.0",
     "@vitejs/plugin-react": "^5.0.3",
     "eslint": "^9.21.0",
     "eslint-plugin-react": "^7.37.4",
