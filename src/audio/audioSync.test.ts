@@ -56,7 +56,7 @@ describe('AudioEngine and Store synchronization seam', () => {
 
   it('starts tone in engine with infinite sustain when mode is enabled and stops when mode disabled', () => {
     usePianoStore.getState().setInfiniteSustain(true);
-    usePianoStore.getState().playNote(69);
+    usePianoStore.getState().playNote(69, undefined, { physical: true });
 
     const activeTones = usePianoStore.getState().activeTones;
     expect(activeTones.has(69)).toBe(true);
@@ -65,8 +65,13 @@ describe('AudioEngine and Store synchronization seam', () => {
     engine.playTone(69, toneConfig, true);
     expect(engine.isToneActive(69)).toBe(true);
 
-    // Disabling infinite sustain removes the tone from store
+    // Lifting the pedal keeps a physically-held tone in the store (Codex M3
+    // fix: damper only falls when the key itself is released)…
     usePianoStore.getState().setInfiniteSustain(false);
+    expect(usePianoStore.getState().activeTones.has(69)).toBe(true);
+
+    // …and releasing the key removes it, so the sync path stops the engine tone.
+    usePianoStore.getState().releaseNote(69);
     expect(usePianoStore.getState().activeTones.has(69)).toBe(false);
 
     // Sync path stops any engine tone not in store

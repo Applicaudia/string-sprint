@@ -94,4 +94,19 @@ describe('Grand sub-A0 guard', () => {
     usePianoStore.getState().playNote(60); // A0+ plays
     expect(usePianoStore.getState().activeTones.size).toBe(1);
   });
+
+  it('playCustomTone is refused in Grand (Synth-only custom partial tones)', () => {
+    usePianoStore.setState({ engine: 'grand', grandState: 'ready' });
+    usePianoStore.getState().playCustomTone(9999, { frequency: 440, B: 0, centsOffset: 0, numPartials: 3, sustainDuration: 2 });
+    expect(usePianoStore.getState().activeTones.size).toBe(0);
+    usePianoStore.setState({ engine: 'synth' });
+    usePianoStore.getState().playCustomTone(9999, { frequency: 440, B: 0, centsOffset: 0, numPartials: 3, sustainDuration: 2 });
+    expect(usePianoStore.getState().activeTones.size).toBe(1);
+  });
+
+  it('Grand entry clamps a sub-A0 selected key to A0', () => {
+    usePianoStore.setState({ selectedKeyId: 15 });
+    usePianoStore.getState().setEngine('grand');
+    expect(usePianoStore.getState().selectedKeyId).toBe(21);
+  });
 });

@@ -13,7 +13,8 @@
 //   deliberate no-op. Safe because the app is monophonic today.
 // - Tone expiry: Synth expires tones naturally (onToneExpired → store sync).
 //   Grand tones decay physically but the engine's active set never clears
-//   them — an accepted M1 gap (keyboard highlight may linger; M3 revisits).
+//   them — an accepted gap tracked as TD-UI-010 (exit: expiry callback or
+//   timed clear + store sync).
 // - Engine handoff is a re-strike: Grand playTone sends KEY+HIT (a fresh
 //   hammer strike) and its init resets voices, so a held note handed across
 //   engines audibly re-attacks. Accepted and documented (m1-notes).
@@ -23,7 +24,15 @@ export interface PianoEngine {
   /** Prepare the engine. Idempotent; MUST NOT throw for a working engine
    *  config — rejection means "unavailable" (router reverts to Synth). */
   load(): Promise<void>;
-  playTone(midi: number, config: ToneConfig, infiniteSustain: boolean): void;
+  /** `velocity` (1..127, default 64) is a Grand-engine concept: mapped to a
+   *  calibrated hammer speed (blows table). Synth ignores it — engine
+   *  asymmetry, deliberate. */
+  playTone(midi: number, config: ToneConfig, infiniteSustain: boolean, velocity?: number): void;
+  /** The strike identity this engine last played for `midi` (config.strike),
+   *  or undefined if the tone is not active. The router re-triggers when the
+   *  store's strike id for a note changes even though the note is already
+   *  sounding (pedal-swallowed release + harder re-strike). */
+  toneStrikeId(midi: number): number | undefined;
   stopTone(midi: number): void;
   /** Engine-global sustain (see contract note — Synth: no-op). */
   setSustain(on: boolean): void;

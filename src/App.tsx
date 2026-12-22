@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { usePianoStore } from '@/store/pianoStore';
 import { useAudioEngine } from '@/hooks/useAudioEngine';
 import { ensureGrandLoaded, runEngineSync, scheduleGrandRetune } from '@/audio/engineRouter';
+import { startMidiInput } from '@/audio/midiInput';
 import VirtualKeyboard from '@/components/VirtualKeyboard';
 import KeyboardMinimap from '@/components/KeyboardMinimap';
 import BasslineControls from '@/components/BasslineControls';
@@ -61,9 +62,17 @@ export default function App() {
       document.removeEventListener('touchstart', handler);
     };
     const handler = () => {
-      init().then(removeListeners).catch(() => {
-        // Init failed — keep listeners attached so user can retry
-      });
+      init()
+        .then(() => {
+          // Same gesture initializes Web MIDI (permission prompt + hot-plug
+          // connect). A MIDI note arriving before audio init is lost — Help
+          // documents that the first interaction wakes everything up.
+          startMidiInput();
+          removeListeners();
+        })
+        .catch(() => {
+          // Init failed — keep listeners attached so user can retry
+        });
     };
     document.addEventListener('click', handler);
     document.addEventListener('keydown', handler);

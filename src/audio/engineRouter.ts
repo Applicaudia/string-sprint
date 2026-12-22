@@ -111,7 +111,17 @@ export function runEngineSync(): void {
   for (const [midi, config] of s.activeTones) {
     if (!target.isToneActive(midi)) {
       const sustain = config.infiniteSustain !== undefined ? config.infiniteSustain : s.infiniteSustain;
-      target.playTone(midi, config, sustain);
+      target.playTone(midi, config, sustain, config.velocity);
+    } else if (
+      config.strike !== undefined &&
+      target.toneStrikeId(midi) !== config.strike
+    ) {
+      // New strike identity on an already-sounding note (pedal swallowed the
+      // release, harder re-strike landed): stop + re-strike so the new hammer
+      // speed actually reaches the engine.
+      target.stopTone(midi);
+      const sustain = config.infiniteSustain !== undefined ? config.infiniteSustain : s.infiniteSustain;
+      target.playTone(midi, config, sustain, config.velocity);
     }
   }
   for (const midi of target.activeToneKeys()) {

@@ -19,6 +19,7 @@
 import { usePianoStore } from '@/store/pianoStore';
 import { MIDI_A0, MIDI_C8 } from '@/types';
 import { RetuneCoordinator, patchModelCents, validateBranchTable } from '@/audio/grandRetune';
+import { clampVelocity, DEFAULT_VELOCITY } from '@/audio/velocity';
 import fitUrl from '@/vendor/grand/src/audio/model.json?url';
 
 const KEY = 0;
@@ -34,7 +35,10 @@ type SequenceMod = typeof import('@/vendor/grand/src/audio/sequence.mjs');
 type MechImage = ReturnType<ImageMod['mechanismImage']>;
 
 async function fetchBytes(path: string): Promise<ArrayBuffer> {
-  const res = await fetch(`${import.meta.env.BASE_URL}grand/${path}`);
+  // ?v=<content revision> keys the SW runtime cache per engine build — a
+  // re-vendored binary gets a fresh cache entry instead of serving a stale
+  // blob under a stable filename (Codex M3-6).
+  const res = await fetch(`${import.meta.env.BASE_URL}grand/${path}?v=${__GRAND_ASSET_REVISION__}`);
   if (!res.ok) throw new Error(`Grand asset unavailable: ${path}`);
   return res.arrayBuffer();
 }
@@ -54,6 +58,8 @@ export class GrandEngine {
     playerGain: SequenceMod['playerGain'];
   } | null = null;
   private readonly active = new Set<number>();
+  /** Strike identity per sounding tone (router re-trigger support). */
+  private readonly strikeIds = new Map<number, number>();
   private sustain = false;
   private loadPromise: Promise<void> | null = null;
   /** Incremented by dispose(); an in-flight load that finishes against a
@@ -145,7 +151,7 @@ export class GrandEngine {
         // Cost measured in spike S5 (~196ms total load incl. fit).
         const { d } = vendor.makeDSP(mechModule, vendor.scale, ctx.sampleRate, JSON.parse(fitText));
         const img = vendor.mechanismImage(mechModule, d, ctx.sampleRate);
-        const url = `${import.meta.env.BASE_URL}grand/grand-worklet.bundle.js`;
+        const url = `${import.meta.env.BASE_URL}grand/grand-worklet.bundle.js?v=${__GRAND_ASSET_REVISION__}`;
         await ctx.audioWorklet.addModule(url);
         // Output-safety graph first: gate at 0 + pre-gate analyser, then the
         // node is connected into it by connectNode().
@@ -241,6 +247,7 @@ export class GrandEngine {
     // router's diff will consider held tones "already active" (no re-strike)
     // and setSustain will early-return (pedal desync).
     this.active.clear();
+    this.strikeIds.clear();
     this.sustain = false;
     // The fresh engine starts on vendored defaults — push current settings.
     this.pushVolume(usePianoStore.getState().masterVolume);
@@ -299,25 +306,41 @@ export class GrandEngine {
     }
   }
 
-  playTone(midi: number, _config: unknown, infiniteSustain: boolean): void {
+  playTone(midi: number, config: unknown, infiniteSustain: boolean, velocity?: number): void {
+    const v = clampVelocity(velocity ?? DEFAULT_VELOCITY);
     if (!this.node || !this.vendor) return;
     // Defensive range check: the model is 88 keys (A0..C8). Synth-only tones
     // (custom partials, Crazy Strobe) must never reach the worklet.
     if (midi < MIDI_A0 || midi > MIDI_C8) return;
-    // M3 decides real velocity/touch mapping; strikes at fixed hammer speed.
-    const speed = this.vendor.blows[64];
+    // HIT carries a calibrated hammer SPEED in m/s: blows[v] = strike(60,v)
+    // .speed from the vendor's touch model (lune.event converts speed back
+    // to a velocity integer). clampVelocity keeps 1..127 — blows[0] = 0 is
+    // the SILENT strike and must never be sent.
+    const speed = this.vendor.blows[v];
     this.send([
       [0, KEY, midi, 0],
       [0, HIT, midi, speed],
     ]);
     this.active.add(midi);
+    if (config && typeof config === 'object' && 'strike' in config) {
+      const strike = (config as { strike?: number }).strike;
+      if (strike !== undefined) this.strikeIds.set(midi, strike);
+      else this.strikeIds.delete(midi);
+    } else {
+      this.strikeIds.delete(midi);
+    }
     this.setSustain(infiniteSustain);
+  }
+
+  toneStrikeId(midi: number): number | undefined {
+    return this.active.has(midi) ? this.strikeIds.get(midi) : undefined;
   }
 
   stopTone(midi: number): void {
     if (!this.node) return;
     this.send([[0, UP, midi, 0]]);
     this.active.delete(midi);
+    this.strikeIds.delete(midi);
   }
 
   setSustain(on: boolean): void {
@@ -374,6 +397,7 @@ export class GrandEngine {
     this.mechImage = null;
     this.retunes.invalidate();
     this.active.clear();
+    this.strikeIds.clear();
     this.sustain = false;
     // Allow a fresh load() after dispose.
     this.loadPromise = null;
