@@ -337,18 +337,68 @@ begins. Working files carry the detail.
             dropped EVERY MIDI message and the multi-touch/keyboard-held
             release paths). 291 Vitest + tsc + eslint + build/precache
             green; live silent verification re-run on the final tree.
-- [ ] **M4 — Verification + wrap** — Vitest unit coverage of parameter
-      transform + engine seam; Playwright e2e (mode toggle, game round in both
-      modes); CPU/polyphony measurement on desktop + one mobile browser; docs
-      + **offline-Grand e2e** (prime cache → offline reload → Grand
-      activation from runtime cache; unreachable before the M4 DEV-gate
-      lift — see M3-4; MUST include the FIRST-activation-under-SW-control
-      case: registerSW registers on window load, so the very first Grand
-      fetch can race SW control and bypass the runtime CacheFirst routes —
-      Codex M3 re-review MED 7); extract `disconnectInput` from the
-      startMidiInput closure as a testable pure function + test two-pedal
-      and mid-take-disconnect cases (implementation-gate follow-up);
-      updated; plan sweep + archive.
+- [x] **M4 — Verification + wrap** — expanded at milestone start
+      2026-12-22 with owner decisions D16-D19 (m4-notes):
+
+      Design decisions:
+      - [x] D16. Gate lift = LIFT ON GREEN EVIDENCE (per-browser fallback),
+            AMENDED at planning gate: probe-FAIL → Grand option HIDDEN;
+            load-FAIL → option STAYS VISIBLE (M1 retry contract preserved:
+            revert to Synth + retry for transient errors — pianoStore.ts:
+            306-309). Probe is synchronous (WebAssembly.validate +
+            isSecureContext + OfflineAudioContext audioWorklet field) — no
+            async flicker window.
+      - [x] D17. Mobile measurement = Mate LYA-L29 + Android Chrome
+            (agent-bus locked).
+      - [x] D18. Probe = wasm SIMD feature-detect + AudioWorklet + secure
+            context; load try/catch stays the backstop.
+      - [x] D19. E2E harness = fakepiano's own Playwright setup.
+
+      Build:
+      - [x] M4-1. Extract `disconnectInput` from startMidiInput as a
+            testable pure function + tests: two-pedal owners disconnect,
+            mid-take disconnect, shared-note disconnect.
+      - [x] M4-2. Capability probe + gate lift (D16/D18): SIMD
+            feature-detect (WebAssembly.validate prober) + audioWorklet +
+            secure context gate the Grand option in prod; load try/catch
+            backstop unchanged; DEV gate replaced by probe; tests updated
+            (pianoStore.engine.test.ts:58 gate test).
+      - [x] M4-3. Playwright harness (D19): @playwright/test dep +
+            playwright.config.ts + e2e/ + CI wiring; specs: engine mode
+            toggle, tuning-game round in both engines, probe-fallback.
+            Planning-gate additions: (a) probe-fallback spec is FORCED via
+            `use.addInitScript` stubbing the probe false before app code;
+            pianoStore takes an injectable probe result so unit tests
+            simulate failure (replaces the DEV-env test at
+            pianoStore.engine.test.ts:58); (b) pin the browser at start +
+            record the headless contingency in m4-notes — if the probe
+            fails headless, run positive Grand specs headed, never weaken
+            the probe; (c) CI: e2e step goes BEFORE "Deploy via SFTP" (red
+            e2e blocks deploy), Playwright reports/traces upload on
+            failure() only, retention ≤ 7 days (parent artifact policy),
+            `playwright install --with-deps chromium` for the bun setup.
+      - [x] M4-4. Offline-Grand e2e: prime cache → offline reload → Grand
+            activation from runtime cache; MUST cover the
+            FIRST-activation-under-SW-control case (registerSW on window
+            load races the first Grand fetch — MED 7). BOTH offline specs
+            PASS — the race case included: the runtime cache ends up primed
+            even when the first fetch races SW control.
+      - [x] M4-5. S5 measurements (thresholds in m4-notes): desktop headed
+            48k (time-to-first-sound, 10s 4-note chord dropouts, CPU % of
+            one core) + Mate Android Chrome chord dropout; GO/NO-GO
+            recorded in m4-notes against the M0 thresholds — ALL GO
+            (desktop TTFS 404ms, chord clean at 32k AND 48k, CPU ≈0%
+            main-thread + 0 longtasks; Mate chord dropout-free at 48k).
+            D16 lift = GO.
+      - [x] M4-6. Docs + epic wrap: Help/README touch-up for the lift;
+            CLAUDE.md gating invariant reworded (probe-gated, not DEV);
+            full plan sweep (zero unchecked boxes, learnings promotion);
+            archive working files + plan via git mv to
+            `docs/vibe-model/archive/` (m4-notes must be COMMITTED during
+            the milestone — git mv needs tracked sources; planning-gate
+            finding 4); tech-debt pass.
+      - [ ] M4-7. Implementation review gate + Codex CLI review + PR +
+            merge on green CI.
 
 ## M0 spike checklist (expand now — spike starts immediately)
 

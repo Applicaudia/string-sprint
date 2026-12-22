@@ -11,6 +11,7 @@ export const HELP_SECTION_IDS = [
   'partials',
   'profiles',
   'midi-input',
+  'grand-mode',
   'credits',
 ] as const;
 
@@ -115,7 +116,16 @@ export const HELP_SECTIONS: HelpSection[] = [
     body: [
       'If your browser supports Web MIDI (Chrome, Edge, Opera), you can play Fake Piano from a MIDI controller: after your first interaction on the page (a click or key press), the browser may ask permission to use MIDI — allow it, connect your controller and play. Notes on any channel drive the keyboard; a sustain pedal (CC64) works like the ∞ Sustain checkbox. Browsers without Web MIDI (e.g. Firefox/Safari) simply stay keyboard-driven.',
       'MIDI note-on velocity maps to a calibrated hammer speed on the Grand (Model Sim) engine: soft presses play quieter, hard presses louder, exactly like a real action. On the virtual on-screen keys, pressing deeper on a key strikes harder. The Synth engine has no velocity concept — its tone is analytically fixed.',
-      'Offline: in builds where Grand (Model Sim) mode is available, its engine assets are cached after your first use and Grand keeps working without a network. Reloading the page offline always starts in the default Synth engine (your engine choice is not persisted); re-entering Grand works from the cache. Cached entries refresh automatically when the engine is updated; browsers may evict them under storage pressure (iOS Safari purges unused site data after about a week), in which case Grand simply re-downloads next time you are online.',
+      'Offline: Grand (Model Sim) engine assets are cached after your first use and Grand keeps working without a network. Reloading the page offline always starts in the default Synth engine (your engine choice is not persisted); re-entering Grand works from the cache. Cached entries refresh automatically when the engine is updated; browsers may evict them under storage pressure (iOS Safari purges unused site data after about a week), in which case Grand simply re-downloads next time you are online.',
+    ],
+  },
+  {
+    id: 'grand-mode',
+    title: 'Grand (Model Sim) Engine',
+    body: [
+      'Grand (Model Sim) is a second sound engine built on open_grand, an open-source physical concert-grand synthesis: instead of summing analytically exact partials, it models the strings, hammers and soundboard of a real concert grand. Select it in the profile picker (the option labelled “Grand (Model Sim)”).',
+      'The first switch downloads the engine (~3.6 MB) and stays cached for offline use. Grand requires a modern browser: WebAssembly SIMD, AudioWorklet and a secure context (HTTPS or localhost). On browsers without these, the option simply does not appear and the classic Synth engine keeps working.',
+      'In Grand mode some Synth-only features are hidden (sweeps, custom partials, the B-curve editor, the calibration test) because the physical model cannot render them faithfully; the keyboard covers the 88 standard keys, and keys struck with more force sound louder — via MIDI velocity or by pressing deeper on the on-screen keys.',
     ],
   },
   {

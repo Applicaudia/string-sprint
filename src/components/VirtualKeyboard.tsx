@@ -1,5 +1,6 @@
 import { useRef, useEffect, useCallback, useState } from 'react';
 import { usePianoStore } from '@/store/pianoStore';
+import { POINTER_VELOCITY_MAX, POINTER_VELOCITY_MIN } from '@/types/midi';
 import { midiToNoteName } from '@/model/pianoNotes';
 import { computeKeyLayout, WHITE_KEY_WIDTH, BLACK_KEY_WIDTH } from '@/model/keyLayout';
 import { MIDI_A0, MIDI_C8, MIDI_LOWEST } from '@/types';
@@ -195,7 +196,11 @@ export default function VirtualKeyboard() {
       // deeper on the key = harder strike. 30..127 keeps clicks audible.
       const rect = e.currentTarget.getBoundingClientRect();
       const depth = Math.min(1, Math.max(0, (e.clientY - rect.top) / Math.max(1, rect.height)));
-      playNote(midi, 30 + Math.round(depth * 97), { physical: true });
+      playNote(
+        midi,
+        POINTER_VELOCITY_MIN + Math.round(depth * (POINTER_VELOCITY_MAX - POINTER_VELOCITY_MIN)),
+        { physical: true },
+      );
       selectKey(midi);
     },
     [playNote, selectKey, clearDwell, stopPan, isKeyDisabled],

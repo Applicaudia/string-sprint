@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import { usePianoStore } from '@/store/pianoStore';
 
 // Store-level engine-selection contract (M1 design P2/P3/P9). The Grand pick
@@ -17,6 +17,10 @@ function reset() {
 }
 
 describe('engine selection guards', () => {
+  beforeEach(() => {
+    usePianoStore.getState().setGrandAvailable(true);
+  });
+
   beforeEach(reset);
 
   it('picks Grand and enters loading', () => {
@@ -55,14 +59,26 @@ describe('engine selection guards', () => {
     expect(usePianoStore.getState().engine).toBe('grand'); // game + Grand is legal
   });
 
-  it('refuses Grand in production builds (import.meta.env.DEV gate)', () => {
-    vi.stubEnv('DEV', false);
+  it('refuses Grand when the capability probe failed (M4 D16/D18)', () => {
+    usePianoStore.getState().setGrandAvailable(false);
     try {
       usePianoStore.getState().setEngine('grand');
       expect(usePianoStore.getState().engine).toBe('synth');
     } finally {
-      vi.unstubAllEnvs();
+      usePianoStore.getState().setGrandAvailable(true);
     }
+  });
+
+  it('allows Grand when the capability probe passed (M4 gate lift)', () => {
+    usePianoStore.getState().setGrandAvailable(true);
+    usePianoStore.getState().setEngine('grand');
+    expect(usePianoStore.getState().engine).toBe('grand');
+  });
+
+  it('unprobed browsers (grandAvailable null) cannot enter Grand', () => {
+    usePianoStore.setState({ grandAvailable: null, engine: 'synth' });
+    usePianoStore.getState().setEngine('grand');
+    expect(usePianoStore.getState().engine).toBe('synth');
   });
 
   it('reverts to Synth with an error message on load failure', () => {

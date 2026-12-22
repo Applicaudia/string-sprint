@@ -98,3 +98,36 @@ mapping acceptance deferred/decided in M3.
   tree (two reviews caught the other's in-flight edits), re-run gates after
   any concurrent fix round, and verify reviewer claims against code — one
   delta-review risk was moot (sweep start runs stopAll; no residue).
+
+## M4 learnings (measurement + gate lift, 2026-12-22)
+
+- **Playwright's `chromium` is the 32kHz HEADLESS SHELL even with
+  `headless: false`** — audio measurements need `channel: 'chrome'` (real
+  Chrome, real device rate). A system output device can itself sit at 32k
+  (observed mid-run) — "48k check" really means "engine runs clean at the
+  device's rate", and the engine is rate-generic (verified 32k AND 48k).
+- **A pre-gesture `initSynth()` caches a promise that NEVER settles**:
+  Chrome doesn't settle an `AudioContext.resume()` made without user
+  activation, and the module-level promise cache then poisons every later
+  call — even after the context reaches `running` via another path. Test/
+  measurement harnesses on gesture-gated pages: either guarantee activation
+  BEFORE the first init call (CDP `Input.dispatchTouchEvent` counts as user
+  activation; adb shell taps do NOT reliably), or call `engine.init()` +
+  `store.initAudio()` directly.
+- **CDP `Runtime.evaluate` with `awaitPromise` HANGS if the awaited
+  promise raced away a never-settling `.then` chain** — structure
+  harnesses as one promise with an explicit `finish()` resolve + a
+  watchdog `setTimeout`, never `Promise.race([work.then(...), guard])`.
+- **bun `console.log` is block-buffered** — long-running scripts must log
+  progress to stderr or their stdout dies with a timeout kill.
+- **Android Chrome exposes only page-level CDP sockets**
+  (`/devtools/page/<id>`), not the browser-level one — Playwright
+  `connectOverCDP` fails; drive raw page sockets instead. `adb reverse`
+  + http://localhost gives a secure context on-device (AudioWorklet
+  without certs).
+- **Piano tones decay under the pedal** — a chord-dropout harness must
+  re-strike periodically and flag only dips below ~1% of the RUNNING peak,
+  or the natural decay tail reads as 130+ "dropouts".
+- **Gate-lift contract (D16 final)**: probe-fail (SIMD/AudioWorklet/
+  secure-context) hides the Grand option; payload load-FAIL keeps it
+  (M1 retry contract — transient fetch errors never hide a feature).

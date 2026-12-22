@@ -17,3 +17,7 @@ vitest.config.d.ts
 
 # graphify output (parent repo owns the graph submodule)
 graphify-out/
+
+# Playwright
+test-results/
+playwright-report/

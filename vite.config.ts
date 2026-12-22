@@ -37,7 +37,7 @@ export default defineConfig(({ mode }) => ({
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
         // Grand payload must not precache — fetched on first Grand activation
-        // only (epic: docs/plan-for-grand-mode.md, R8). Structural rule: ALL
+        // only (epic: docs/archive/plans/plan-for-grand-mode.md, R8). Structural rule: ALL
         // Grand-owned output lives either under grand/ (public runtime assets,
         // copied from public/grand/ verbatim) or in chunks emitted from
         // src/vendor/grand/ (Rollup names dynamic chunks after the module

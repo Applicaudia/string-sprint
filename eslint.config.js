@@ -35,6 +35,8 @@ export default [
         React: 'readonly',
         // Injected at build time via vite `define` (cache-busting asset revision).
         __GRAND_ASSET_REVISION__: 'readonly',
+        // TS lib type used as a parameter annotation (no runtime global).
+        BufferSource: 'readonly',
       },
     },
     plugins: {
@@ -60,9 +62,25 @@ export default [
     // Build/CI scripts run in Node.
     files: ['scripts/**/*.mjs', 'scripts/**/*.js'],
     languageOptions: {
-      globals: { ...globals.node },
+      // Node + the browser globals the in-page evaluate strings reference.
+      globals: { ...globals.node, ...globals.browser },
     },
     rules: {
+      'no-console': 'off',
+    },
+  },
+  {
+    // Playwright e2e specs: browser + Playwright test globals.
+    files: ['e2e/**/*.ts'],
+    languageOptions: {
+      parser: typescriptParser,
+      parserOptions: { ecmaVersion: 'latest', sourceType: 'module' },
+      globals: { ...globals.browser, ...globals.es2021 },
+    },
+    plugins: { '@typescript-eslint': typescript },
+    rules: {
+      ...typescript.configs.recommended.rules,
+      '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_' }],
       'no-console': 'off',
     },
   },
