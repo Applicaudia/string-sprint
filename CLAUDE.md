@@ -103,6 +103,19 @@ synthesis (`src/vendor/grand/` verbatim + NOTICE.md; runtime binaries in
   `src/audio/grandRetune.ts` (byte-verified; pitch lives entirely in
   `modes[].f` across the five strike layers). Any layout claim cites those
   constants, never milestone-note prose.
+- **Input ownership (M3 invariants)**: `playNote(midi, velocity?, { physical })` —
+  only PHYSICAL sources (pointer keys, computer keyboard, MIDI) may pass
+  `physical: true`; programmatic retriggers (jog wheel, basslines, game
+  targets) default to programmatic so they can never latch as held under
+  ∞ Sustain. MIDI releases are last-owner (a pitch/pedal is released only
+  when its last controller lets go) and the CC64 pedal flag is the
+  AGGREGATE across controllers, written only on transitions, reconciled at
+  sweep-take end. New input sources must reuse these semantics, not invent
+  parallel state.
+- **Precache gate**: `bun run build` fails if any precached `assets/*.js`
+  chunk is not statically referenced in `dist/index.html`
+  (`scripts/check-precache.mjs`, fail-closed on zero entries) — dynamic
+  Grand chunks must never enter the precache.
 
 ## State Management (Zustand)
 

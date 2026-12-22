@@ -275,10 +275,10 @@ begins. Working files carry the detail.
             drive fakepiano with midi or mcp? we can also do y pos").
             Grand-only mapping (Synth has no velocity concept — engine
             asymmetry documented on PianoEngine). HIT value = hammer speed
-            from the calibrated blows table — PREMISE TO VERIFY: blows is
-            indexed by MIDI velocity (verify vendored lune.mjs velocity()
-            semantics before acceptance criteria; cite grandRetune constants
-            + m2-notes byte map, never S6 prose). A velocity change is just
+            from the calibrated blows table — premise VERIFIED
+            (m3-notes): blows is indexed by MIDI velocity; HIT = hammer
+            speed in m/s = blows[V] (scale.mjs:15, lune.mjs velocity()
+            semantics). A velocity change is just
             a different HIT value — NO node swap/retune involved. CORRECTED
             during M3 premise verification (m3-notes): velocity dependence
             is CONTINUOUS inside `strikeNote` (core.c:926-983 — touch
@@ -430,8 +430,10 @@ or promoted consciously).
   gate). (Impl → M4 — capability probe cut in M1 ponytail; DEV gate guards
   meanwhile)
 - R8. Grand payload is lazy-loaded only when Grand mode is first enabled.
-  (Impl ✅ M1 — runtime fetch on first activation; precache clean,
-  synth session downloads 0 grand bytes)
+  (Impl ✅ M1 — runtime fetch on first activation; M3 added the build-time
+  INVERTED precache assertion in `bun run build` — every precached chunk
+  must be statically referenced in index.html, fail-closed on zero entries,
+  TD-UI-050 retired)
 
 ## Guardrails
 
