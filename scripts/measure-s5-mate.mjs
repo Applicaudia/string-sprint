@@ -87,7 +87,10 @@ const EXPR_BODY = `  try {
       B: 0, centsOffset: 0, numPartials: 8,
       sustainDuration: 10, infiniteSustain: true, velocity: 80, strike: midi,
     });
-    const chord = [48, 52, 55, 60, 64, 67, 72, 76];
+    // 16 midis, all in the Grand range — slice(0, VOICES) serves the S5
+    // chord, the 8-voice probe, and the poly epic's 16-voice cap (D1);
+    // MATE_VOICES env selects the count.
+    const chord = [48, 52, 55, 60, 64, 67, 72, 76, 79, 84, 88, 91, 36, 40, 43, 45];
     const voices = chord.slice(0, ${VOICES});
     const strikeChord = () => {
       for (const midi of voices) ge.playTone(midi, config(midi), true, 80);
