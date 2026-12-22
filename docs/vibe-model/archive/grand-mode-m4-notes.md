@@ -115,3 +115,14 @@ hides the option, load-fail keeps it for retry).
   note at top); MIDI wire constants centralized in `src/types/midi.ts`.
 - Constraint note: owner lifted the silence constraint mid-M4 ("u can play
   sounds now... nobody home"); harnesses stayed analyser-based anyway.
+
+### Post-epic polyphony probe (2026-12-22, owner question: "8 voices?")
+
+Harness voice count parameterized (`measure-s5.mjs [url] [voices]`,
+`MATE_VOICES` for the Mate). 8-voice chord (C3 E3 G3 C4 E4 G4 C5 E5), 10s,
+re-struck every 2s, silent protocol: **desktop 8/8 voices, 0 steady-state
+dropouts, main-thread CPU 3.9-4.0%, TTFS ~300ms; Mate Kirin 980 8/8 voices,
+0 dropouts at 48kHz, TTFS 895ms, 0 longtasks.** Conclusion: the ENGINE is
+not the 8-voice limit — the STORE is (monophonic by design). 8-voice
+playback = store multi-tone rework, not a const; DSP headroom is a
+non-issue even on the 2018 phone.

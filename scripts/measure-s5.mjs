@@ -10,6 +10,7 @@
 import { chromium } from '@playwright/test';
 
 const BASE = process.argv[2] || 'http://localhost:5199/fakepiano/';
+const wantVoices = Number(process.argv[3] || 8); // 4 = the S5 chord; 8 = polyphony probe
 
 const browser = await chromium.launch({ headless: false, channel: 'chrome', args: ['--mute-audio'] });
 const context = await browser.newContext();
@@ -32,7 +33,7 @@ const cpuSnapshot = async () => {
 const cpuBefore = await cpuSnapshot();
 const wallStart = Date.now();
 
-const result = await page.evaluate(async () => {
+const result = await page.evaluate(async (wantVoices) => {
   const d = window.__grandEngineDebug;
   if (!d) throw new Error('needs a DEV build (__grandEngineDebug) — run against `bun run dev`');
   const router = await import(new URL('src/audio/engineRouter.ts', location.href).href);
@@ -74,13 +75,14 @@ const result = await page.evaluate(async () => {
     velocity: 80,
     strike: midi,
   });
-  const voices = [48, 52, 55, 60];
+    const chord = [48, 52, 55, 60, 64, 67, 72, 76];
+  const voices = chord.slice(0, wantVoices);
   const strikeChord = () => {
     for (const midi of voices) ge.playTone(midi, config(midi), true, 80);
   };
   strikeChord();
   const activeBefore = voices.filter((m) => ge.isToneActive(m));
-  if (activeBefore.length !== 4) {
+  if (activeBefore.length !== voices.length) {
     ge.stopAllVoices?.();
     for (const midi of voices) ge.stopTone(midi);
     throw new Error('chord did not start 4 voices: ' + JSON.stringify(activeBefore));
@@ -122,7 +124,7 @@ const result = await page.evaluate(async () => {
     rmsSamples: samples.length,
     voicesActive: activeBefore.length,
   };
-});
+}, wantVoices);
 
 const cpuAfter = await cpuSnapshot();
 const wallSeconds = (Date.now() - wallStart) / 1000;
@@ -134,6 +136,7 @@ console.log(JSON.stringify({
   timeToReadyMs: Math.round(result.ttfs),
   sampleRate: result.sampleRate,
   voicesActive: result.voicesActive,
+  voicesRequested: wantVoices,
   chordPeakRms: result.peak.toFixed(5),
   steadyStateDropouts: result.dropoutCount,
   dropoutTimesMs: result.dropoutTimesMs,

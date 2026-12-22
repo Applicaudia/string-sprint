@@ -9,6 +9,7 @@
 const CDP_HTTP = process.argv[3] || 'http://localhost:9333';
 const L = (...a) => console.error('[s5-mate]', ...a); // stderr: survives timeout kills (bun stdout is block-buffered)
 const pageId = process.argv[2];
+const VOICES = Number(process.env.MATE_VOICES || 8);
 
 const list = await (await fetch(`${CDP_HTTP}/json/list`)).json();
 L('targets:', list.map((p) => p.url.slice(0, 50)).join(' | '));
@@ -86,13 +87,14 @@ const EXPR_BODY = `  try {
       B: 0, centsOffset: 0, numPartials: 8,
       sustainDuration: 10, infiniteSustain: true, velocity: 80, strike: midi,
     });
-    const voices = [48, 52, 55, 60];
+    const chord = [48, 52, 55, 60, 64, 67, 72, 76];
+    const voices = chord.slice(0, ${VOICES});
     const strikeChord = () => {
       for (const midi of voices) ge.playTone(midi, config(midi), true, 80);
     };
     strikeChord();
     const activeBefore = voices.filter(m => ge.isToneActive(m));
-    if (activeBefore.length !== 4) {
+    if (activeBefore.length !== voices.length) {
       for (const midi of voices) ge.stopTone(midi);
       finish({ err: 'chord did not start 4 voices: ' + JSON.stringify(activeBefore) });
       return;
@@ -131,6 +133,7 @@ const EXPR_BODY = `  try {
       sampleCount: samples.length,
       voicesActive: activeBefore.length,
       longtasks: window.__s5Longtasks,
+      voicesRequested: ${VOICES},
       ua: navigator.userAgent,
       cores: navigator.hardwareConcurrency,
     });
@@ -149,7 +152,7 @@ L('pre-flight: activating…');
 // socket.
 import { execSync } from 'node:child_process';
 const ADB = process.env.MATE_ADB || 'adb -s LHS7N19122026550';
-const tap = () => { try { execSync(`${ADB} shell input tap 540 1500`, { timeout: 10_000 }); } catch {} };
+const tap = () => { try { execSync(`${ADB} shell input tap 540 1500`, { timeout: 10_000 }); } catch { /* tap best-effort; pre-flight polling judges success */ } };
 for (let i = 0; i < 10; i++) {
   tap();
   await new Promise((r) => setTimeout(r, 2500));
@@ -187,6 +190,7 @@ if (parsed.err) throw new Error('measurement failed: ' + parsed.err);
 const r = parsed;
 L('measurement ok');
 console.log(JSON.stringify({
+  voicesRequested: r.voicesRequested,
   ua: r.ua,
   cores: r.cores,
   timeToReadyMs: Math.round(r.ttfs),
