@@ -42,13 +42,18 @@ interface PianoState {
   sustainDuration: number;
   numPartials: number;
 
-  // Tone engine selection (Synth default; Grand is DEV-only until M4)
+  // Tone engine selection (Synth default; Grand is capability-probe-gated)
   engine: EngineId;
   /** Grand payload lifecycle — drives the engine router during the async
    *  load window and powers the loading/error UX. */
   grandState: GrandEngineState;
   /** Human-readable reason for the last Grand load failure (null otherwise). */
   grandError: string | null;
+  /** M4 D16/D18 capability probe result (wasm SIMD + AudioWorklet + secure
+   *  context). null = not probed yet; false = probe failed (Grand option
+   *  hidden, setEngine('grand') refused). Payload LOAD failures do NOT
+   *  touch this — the option stays visible for retry (M1 contract). */
+  grandAvailable: boolean | null;
 
   // Reference frequency
   referenceFreq: number;
@@ -120,6 +125,7 @@ const DEFAULT_PIANO_STATE: PianoState = {
   engine: 'synth',
   grandState: 'idle',
   grandError: null,
+  grandAvailable: null,
   referenceFreq: 440,
   activeProfile: PIANO_PROFILE_NAMES.UPRIGHT,
   customParams: { ...DEFAULT_RIGAUD_PARAMS[PIANO_PROFILE_NAMES.UPRIGHT] },
@@ -157,13 +163,17 @@ const DEFAULT_PIANO_STATE: PianoState = {
 
 interface PianoActions {
   initAudio: () => void;
-  /** Select the tone engine. Guards (M1 design P2/P3): Grand requires DEV +
-   *  a quiet offset-editing state (no sweep take / tuning sim running) and
-   *  is refused while a load is already in flight. */
+  /** Select the tone engine. Guards (M1 design P2/P3 + M4 D16/D18): Grand
+   *  requires a capable browser (probe), a quiet offset-editing state (no
+   *  sweep take / tuning sim running), and is refused while a load is
+   *  already in flight. */
   setEngine: (engine: EngineId) => void;
   /** Router callbacks for the async Grand payload load. */
   grandLoadSucceeded: () => void;
   grandLoadFailed: (message: string) => void;
+  /** Capability probe result (grandCapability.ts), injected once at app
+   *  start; tests inject directly. */
+  setGrandAvailable: (available: boolean) => void;
   setProfile: (name: PianoProfileName) => void;
   selectKey: (midi: number | null) => void;
   playNote: (midi: number, velocity?: number, opts?: { physical?: boolean }) => void;
@@ -269,9 +279,14 @@ export const usePianoStore = create<PianoStore>()((set, get) => ({
   setEngine: (engine: EngineId) => {
     if (engine === get().engine) return;
     if (engine === 'grand') {
-      // DEV gate — production builds can never enter Grand (M1: feature flag
-      // stays on until M4's capability + evidence work).
-      if (!import.meta.env.DEV) return;
+      // Capability gate (M4 D16/D18, replaces the M1 DEV flag): Grand
+      // enters only when the browser probed capable (wasm SIMD +
+      // AudioWorklet + secure context — grandCapability.ts). Probe-FAIL =
+      // option hidden, engine entry refused; payload LOAD-failure is the
+      // separate grandState 'error' path, which keeps the option visible
+      // (M1 retry contract). DEV builds default-probe like prod; tests
+      // inject the result via setGrandAvailable.
+      if (get().grandAvailable !== true) return;
       // Sweep takes stay Synth-only (R4). The tuning game IS allowed in
       // Grand since M2 (offsets drive the engine's cents transform), so the
       // old tuningSimPhase pick-block is gone.
@@ -307,6 +322,9 @@ export const usePianoStore = create<PianoStore>()((set, get) => ({
     if (get().engine !== 'grand') return;
     // Graceful fallback: Synth stays usable, reason surfaces in the UI.
     set({ engine: 'synth', grandState: 'error', grandError: message });
+  },
+  setGrandAvailable: (available: boolean) => {
+    set({ grandAvailable: available });
   },
 
   setProfile: (name: PianoProfileName) => {

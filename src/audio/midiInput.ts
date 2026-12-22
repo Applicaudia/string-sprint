@@ -15,6 +15,16 @@
 // last pedal owner disappears. A gone controller can never leave the app
 // sustaining forever or holding phantom notes.
 import { usePianoStore } from '@/store/pianoStore';
+import {
+  MIDI_COMMAND_MASK,
+  MIDI_CONTROL_CHANGE,
+  MIDI_DATA_BYTE_MAX,
+  MIDI_NOTE_OFF,
+  MIDI_NOTE_ON,
+  MIDI_STATUS_BYTE_MIN,
+  MIDI_CC_SUSTAIN_PEDAL,
+  MIDI_SUSTAIN_ON_THRESHOLD,
+} from '@/types/midi';
 
 let started = false;
 
@@ -44,26 +54,12 @@ export function startMidiInput(): void {
         };
       };
       const disconnect = (inputId: string) => {
-        const idle = usePianoStore.getState().sweepPhase === 'idle';
-        const store = idle ? usePianoStore.getState() : null;
-        const held = heldByInput.get(inputId);
-        if (held) {
-          for (const midi of held) {
-            // Release only if NO other input still holds the pitch.
-            const stillHeld = [...heldByInput.entries()].some(
-              ([id, keys]) => id !== inputId && keys.has(midi),
-            );
-            if (!stillHeld) store?.stopNote(midi);
-          }
-          heldByInput.delete(inputId);
-        }
-        if (pedalOwners.delete(inputId) && pedalOwners.size === 0 && store) {
-          // Last pedal owner gone: lift the pedal. There is no way to
-          // distinguish the on-screen checkbox from a MIDI pedal, so lifting
-          // unconditionally is the safe choice (a gone controller must not
-          // leave the app sustaining forever).
-          store.setInfiniteSustain(false);
-        }
+        disconnectInput(
+          inputId,
+          usePianoStore.getState(),
+          heldByInput,
+          pedalOwners,
+        );
       };
       const sync = () => {
         const connected = new Set<string>();
@@ -108,6 +104,39 @@ interface MidiStoreApi {
   setInfiniteSustain: (on: boolean) => void;
 }
 
+/** Pure-ish hot-unplug path split out for unit testing (jsdom has no Web
+ *  MIDI — implementation-gate follow-up): releases the input's owned notes
+ *  (only pitches NO other input still holds), removes its bookkeeping, and
+ *  lifts the pedal when the last pedal owner vanishes. Mid-take, store
+ *  mutations are skipped (R4) — bookkeeping still clears, so nothing
+ *  latches; the take-end reconcile in startMidiInput fixes the pedal. */
+export function disconnectInput(
+  inputId: string,
+  store: Pick<MidiStoreApi, 'sweepPhase' | 'stopNote' | 'setInfiniteSustain'>,
+  heldByInput: Map<string, Set<number>>,
+  pedalOwners: Set<string>,
+): void {
+  const idle = store.sweepPhase === 'idle';
+  const held = heldByInput.get(inputId);
+  if (held) {
+    for (const midi of held) {
+      // Release only if NO other input still holds the pitch.
+      const stillHeld = [...heldByInput.entries()].some(
+        ([id, keys]) => id !== inputId && keys.has(midi),
+      );
+      if (!stillHeld && idle) store.stopNote(midi);
+    }
+    heldByInput.delete(inputId);
+  }
+  if (pedalOwners.delete(inputId) && pedalOwners.size === 0 && idle) {
+    // Last pedal owner gone: lift the pedal. There is no way to
+    // distinguish the on-screen checkbox from a MIDI pedal, so lifting
+    // unconditionally is the safe choice (a gone controller must not
+    // leave the app sustaining forever).
+    store.setInfiniteSustain(false);
+  }
+}
+
 export interface MidiOwnership {
   inputId: string;
   heldByInput: Map<string, Set<number>>;
@@ -130,16 +159,16 @@ export function handleMidiMessage(
   // — note-on 0x90 = 144 must pass.)
   if (!data || data.length !== 3) return;
   const [status, d1, d2] = data;
-  if (status < 0x80 || d1 > 127 || d2 > 127) return;
-  const command = status & 0xf0;
+  if (status < MIDI_STATUS_BYTE_MIN || d1 > MIDI_DATA_BYTE_MAX || d2 > MIDI_DATA_BYTE_MAX) return;
+  const command = status & MIDI_COMMAND_MASK;
 
   const sweepTake = store.sweepPhase !== 'idle';
-  if (command === 0x90 && d2 > 0) {
+  if (command === MIDI_NOTE_ON && d2 > 0) {
     const held = ownership.heldByInput.get(ownership.inputId) ?? new Set<number>();
     held.add(d1);
     ownership.heldByInput.set(ownership.inputId, held);
     if (!sweepTake) store.playNote(d1, d2, { physical: true });
-  } else if (command === 0x80 || (command === 0x90 && d2 === 0)) {
+  } else if (command === MIDI_NOTE_OFF || (command === MIDI_NOTE_ON && d2 === 0)) {
     // Note-off (or velocity-0 note-on). Bookkeeping always updates; the
     // store release happens only when no OTHER input still holds the pitch,
     // and is skipped entirely mid-take (R4).
@@ -151,10 +180,10 @@ export function handleMidiMessage(
       ([id, keys]) => id !== ownership.inputId && keys.has(d1),
     );
     if (!stillHeld) store.releaseNote(d1);
-  } else if (command === 0xb0 && d1 === 64) {
+  } else if (command === MIDI_CONTROL_CHANGE && d1 === MIDI_CC_SUSTAIN_PEDAL) {
     // Sustain pedal: >= 64 = down. The store flag reflects the AGGREGATE:
     // sustain stays on while ANY MIDI pedal is down (Codex re-review MED 5).
-    if (d2 >= 64) {
+    if (d2 >= MIDI_SUSTAIN_ON_THRESHOLD) {
       ownership.pedalOwners.add(ownership.inputId);
       if (!sweepTake && !store.infiniteSustain) store.setInfiniteSustain(true);
     } else {

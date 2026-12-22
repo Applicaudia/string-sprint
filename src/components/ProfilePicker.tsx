@@ -16,7 +16,12 @@ export default function ProfilePicker() {
   const setProfile = usePianoStore((s) => s.setProfile);
 
   const grandActive = engine === 'grand';
-  const showGrandOption = import.meta.env.DEV;
+  // M4 D16/D18: the option shows when the browser PROBED capable (wasm
+  // SIMD + AudioWorklet + secure context) — no DEV-build condition anymore.
+  // Probe-failure hides it; payload load-failure keeps it (retry, M1
+  // contract).
+  const grandAvailable = usePianoStore((s) => s.grandAvailable);
+  const showGrandOption = grandAvailable === true;
   // Sweep takes are Synth-only (R4): refuse the pick mid-take; the store
   // guards too — this disabled state is the visible half. The tuning game is
   // allowed in Grand since M2.

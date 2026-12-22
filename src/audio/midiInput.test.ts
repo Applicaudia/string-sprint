@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { handleMidiMessage, type MidiOwnership } from '@/audio/midiInput';
+import { handleMidiMessage, disconnectInput, type MidiOwnership } from '@/audio/midiInput';
 
 // MIDI message handling contract (M3 D13 + Codex fix rounds): channel-agnostic,
 // strict 3-byte framing with the status byte ≥ 0x80 (Codex re-review HIGH 1 —
@@ -144,5 +144,43 @@ describe('MIDI input handling', () => {
     msg([0xb0, 7, 100]); // volume CC
     msg([0xc0, 0, 0]); // program change
     expect(store.calls).toEqual([]);
+  });
+});
+
+describe('disconnectInput (hot-unplug)', () => {
+  it('releases a shared pitch only when the LAST holder disconnects', () => {
+    store = makeStore();
+    own = makeOwnership();
+    own.heldByInput.set('in1', new Set([60]));
+    own.heldByInput.set('in2', new Set([60]));
+    disconnectInput('in1', store, own.heldByInput, own.pedalOwners);
+    expect(store.calls).toEqual([]); // in2 still holds C4
+    expect(own.heldByInput.has('in1')).toBe(false);
+    disconnectInput('in2', store, own.heldByInput, own.pedalOwners);
+    expect(store.calls).toEqual([['stop', 60]]);
+    expect(own.heldByInput.size).toBe(0);
+  });
+
+  it('lifts the pedal only when the LAST pedal owner disconnects', () => {
+    store = makeStore();
+    own = makeOwnership();
+    own.pedalOwners.add('in1');
+    own.pedalOwners.add('in2');
+    disconnectInput('in1', store, own.heldByInput, own.pedalOwners);
+    expect(store.calls).toEqual([]); // in2 still owns the pedal
+    disconnectInput('in2', store, own.heldByInput, own.pedalOwners);
+    expect(store.calls).toEqual([['sustain', 0]]);
+    expect(own.pedalOwners.size).toBe(0);
+  });
+
+  it('mid-take: clears bookkeeping but mutates NO store state (R4)', () => {
+    store = makeStore('holding');
+    own = makeOwnership();
+    own.heldByInput.set('in1', new Set([60]));
+    own.pedalOwners.add('in1');
+    disconnectInput('in1', store, own.heldByInput, own.pedalOwners);
+    expect(store.calls).toEqual([]); // no stopNote, no pedal lift mid-take
+    expect(own.heldByInput.size).toBe(0); // bookkeeping cleared — nothing latches
+    expect(own.pedalOwners.size).toBe(0);
   });
 });

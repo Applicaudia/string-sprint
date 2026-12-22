@@ -93,9 +93,12 @@ synthesis (`src/vendor/grand/` verbatim + NOTICE.md; runtime binaries in
 - **Single engine authority**: `src/audio/engineRouter.ts` owns both engine
   singletons and is the only "current engine" authority. Engine handoff =
   stop-on-outgoing + re-strike on incoming.
-- **Gating**: Grand is DEV-only until the M4 gate lift (`setEngine` guard).
-  Synth-locked features (sweeps, basslines, B-curve, PTA) must gate on store
-  state, not just UI visibility.
+- **Gating**: Grand is capability-probe-gated (M4 D16/D18 — wasm SIMD +
+  AudioWorklet + secure context, `src/audio/grandCapability.ts`, result in
+  store `grandAvailable`): probe-fail hides the picker option and refuses
+  `setEngine('grand')`; payload load-failure keeps the option visible (M1
+  retry contract). Synth-locked features (sweeps, basslines, B-curve, PTA)
+  must gate on store state, not just UI visibility.
 - **No lazy `.ts/.tsx` in production** — the vendored `.mjs` dynamic imports
   in `grandEngine.ts` are the documented exception (runtime payload boundary;
   see `docs/vibe-model/grand-mode-learnings.md`).

@@ -11,6 +11,7 @@ function reset() {
     engine: 'synth',
     grandState: 'idle',
     grandError: null,
+    grandAvailable: true, // M4 gate lift: tests simulate a capable browser
     tuningSimPhase: 'idle',
     sweepPhase: 'idle',
   });

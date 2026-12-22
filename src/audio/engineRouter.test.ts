@@ -176,6 +176,9 @@ interface Fixture {
 async function fresh(): Promise<Fixture> {
   vi.resetModules();
   const { usePianoStore } = await import('@/store/pianoStore');
+  // M4 gate lift: tests simulate a capable browser (the probe normally
+  // injects this at app start).
+  usePianoStore.getState().setGrandAvailable(true);
   const router = await import('@/audio/engineRouter');
   const grandMod = (await import('@/audio/grandEngine')) as unknown as {
     __getLast: () => FakeGrand | null;

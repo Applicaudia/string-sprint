@@ -1,10 +1,12 @@
 # TypeScript & Code Quality Guidelines
 
+> **Provenance:** Migrated from the parent repo's `docs/typescript-guidelines.md` on 2026-12-22, adapted for fakepiano (Vite + React 19 + Zustand + Vitest PWA, bun, `@/*` path alias).
+
 This document outlines coding standards and best practices for the Fake Piano codebase (React PWA).
 
 ## 1. The "No Magic Strings/Numbers" Rule
 
-**Principle:** Do not scatter string literals or magic numbers throughout the codebase. "Random strings" make refactoring difficult and prone to typos.
+**Principle:** Do not scatter string literals or magic numbers throughout the codebase. "Random strings" (like `'playing'`, `'Concert Grand'`, `'C4'`) make refactoring difficult and prone to typos.
 
 **Bad Practice: Using for state or phase**
 ```typescript
@@ -20,7 +22,7 @@ backgroundColor: '#FF0000'
 
 **Good Practice:**
 ```typescript
-//  GOOD: Type-annotated variable + string literal
+//  GOOD: Type-annotated variable + string literal (from a centralized union type)
 import type { TuningSimPhase } from '@/types';
 const phase: TuningSimPhase = 'playing';
 if (phase === 'playing') { ... }
@@ -51,16 +53,19 @@ const style = {
   padding: '6px 12px',
 };
 
-// GOOD: Use spacing from design system (multiples of 4px)
+// GOOD: Use spacing from design system (multiples of 4px — see index.css)
 gap: 8,        // 2x spacing
 padding: 12,   // 3x spacing
 margin: 16,    // 4x spacing
+
+// GOOD: Use existing design-system radius/spacing values
+borderRadius: 6,
 ```
 
-**Available CSS Variables:**
+**Available CSS Variables (defined in `src/index.css`):**
 - **Colors**: `--color-bg`, `--color-surface`, `--color-primary`, `--color-accent`, `--color-text`, `--color-text-dim`, `--color-destructive`
 - **Spacing**: Multiples of 4px (4, 8, 12, 16, 20, 24)
-- **Typography**: Font sizes inherit from scale
+- **Typography**: Font sizes inherit from the system scale
 
 **When Magic Numbers Are OK:**
 
@@ -72,7 +77,10 @@ width: 280,
 height: 120,
 borderRadius: 6,
 
-// OK: Animation timing values
+// OK: Shadow properties (no standard constants exist for all shadow levels)
+boxShadow: '0 8px 16px rgba(0, 0, 0, 0.4)',
+
+// OK: Animation timing values (style-related, not business logic)
 transitionDuration: 150,
 
 // OK: Component-specific layout
@@ -90,29 +98,48 @@ Only extract style values to constants if:
    const styles = {
      keyboard: { height: KEYBOARD_HEIGHT },
      overlay: { height: KEYBOARD_HEIGHT },
+     minimap: { height: KEYBOARD_HEIGHT },
    };
    ```
 
 2. **Represents a semantic concept**
    ```typescript
    // GOOD: Semantic meaning
-   const MAX_CENTS = 50;
    const MIN_CENTS = -50;
+   const MAX_CENTS = 50;
+   const REF_A4 = 440;
    ```
+
+**Bad Practice: Over-extraction**
+
+Creating constants for every literal value in styles adds technical debt without benefit:
+
+```typescript
+// BAD: Creating constants for one-off values
+const CARD_FONT_SIZE = 16;          // Used only once
+const CARD_LINE_HEIGHT = 22;        // Used only once
+
+const styles = {
+  text: {
+    fontSize: CARD_FONT_SIZE,       // Just use 16
+    lineHeight: CARD_LINE_HEIGHT,   // Just use 22
+  }
+};
+```
 
 **Summary:**
 - **Business logic & audio state**: NO magic strings/numbers - always use constants/enums
-- **Styles with CSS variables**: Use CSS variables from `index.css`
-- **Styles without CSS variables**: Literal numbers are OK
+- **Styles with design system values**: Use CSS variables from `index.css` (and the 4px spacing system)
+- **Styles without design system values**: Literal numbers are OK (font sizes, shadows, etc.)
 - **Extract to constants**: Only if reused multiple times in same file OR has semantic meaning
 
-## 2. Centralized Definitions
+## 2. Centralized Definitions (The "C++ Enum" Model)
 
-Think of our type system like a single source of truth. Define standard values **in one place** and refer to them everywhere.
+Think of our type system like C++ headers. Define standard values **in one place** and refer to them everywhere.
 
 ### DRY Principle for Types
 
-**Critical:** Never duplicate type definitions. Types should have a **single source of truth**.
+**Critical:** Never duplicate type definitions. Types should have a **single source of truth** in `src/types/`.
 
 **Bad Practice - DRY Violation:**
 ```typescript
@@ -123,7 +150,7 @@ interface PianoKey {
   isBlack: boolean;
 }
 
-// In another file — duplicated!
+// In another file — duplicated! Must be kept in sync manually.
 interface PianoKey {
   midiNote: number;
   frequency: number;
@@ -143,15 +170,25 @@ export interface PianoKey {
   centsOffset: number;
 }
 
-// Import and reuse everywhere
+// Import and reuse everywhere — no duplication
 import type { PianoKey } from '@/types';
+
+// Need a variant? Compose, don't duplicate:
+export interface HighlightedPianoKey extends PianoKey {
+  highlight?: boolean; // add only what's variant-specific
+}
 ```
+
+**Why this matters:**
+- When adding a field (e.g., `inharmonicityB?: number`), you update it in ONE place (`src/types/`)
+- All import paths keep working — no sync churn across components
+- Type consistency enforced at compile-time across the whole app
 
 ### Locations for Definitions
 
 *   **Universal Types & Enums:** Place in **`src/types/`**.
     *   **Usage:** MIDI constants, breakpoints, piano types, audio config, tuning simulation types.
-    *   **Examples:** `PianoKey`, `ToneConfig`, `TuningSimPhase`, `PIANO_PROFILE_NAMES`.
+    *   **Examples:** `PianoKey`, `ToneConfig`, `TuningSimPhase`, `PIANO_PROFILE_NAMES`, `MIDI_A0`.
 
 *   **Component-Specific Types:** Place in **same file as component** or co-located.
     *   **Usage:** Props interfaces specific to a single component.
@@ -160,16 +197,18 @@ import type { PianoKey } from '@/types';
 *   **Store Types:** Place in **`src/store/`**.
     *   **Usage:** Zustand store interfaces and state types.
 
-### Base Types, Derived Types
+### Base types, derived types
 
-Don't put all information for all potential usages inside one type. Instead, put all common information in base type. If you need specific data, put it in a derived type.
+### Use base types & classes, and then derive classes from them
+
+Don't put all information for all potential usages inside one type. Instead, put all common information inside base type. If you need note-specific or profile-specific data, put it in a derived type.
 
 ```typescript
-// BAD: Using any type assertion
+// BAD:
 const pianoTone = (state as any).tone;
-if (pianoTone.frequency) { ... }
+if (pianoTone.numPartials) { ... }  // Not all tones are partial-based
 
-// GOOD: Use specific type
+// GOOD - use specific type! Better yet if can be done without casting.
 const toneConfig: ToneConfig = {
   frequency: 440,
   B: 1.0,
@@ -177,6 +216,29 @@ const toneConfig: ToneConfig = {
   numPartials: 10,
   sustainDuration: 2.0,
 };
+```
+
+## Prefer readability
+
+### Prefer map & filter over complex loops
+
+Don't:
+```typescript
+// BAD: Complex for loop with side effects
+const result = [];
+for (const key in Object.keys(pianoKeys)) {
+  if (pianoKeys[key].isBlack === false) {
+    result.push({ ...pianoKeys[key], highlight: false });
+  }
+}
+```
+
+Do:
+```typescript
+// GOOD: Clear, functional approach
+const unhighlightedWhiteKeys = Object.values(pianoKeys)
+  .filter(k => !k.isBlack)
+  .map(k => ({ ...k, highlight: false }));
 ```
 
 ## 3. Path Aliases
@@ -205,7 +267,7 @@ import { PianoKey } from '../../../types';
 
 ## 4. Type Safety & Imports
 
-*   **No Inline Imports**: Do NOT use inline `import()` statements within type definitions. Always use standard top-level `import` statements.
+*   **No Inline Imports**: Do NOT use inline `import()` statements within type definitions. They are difficult to read and maintain. Always use standard top-level `import` statements.
 
 **Bad Practice:**
 ```typescript
@@ -221,13 +283,14 @@ import type { ToneConfig } from '@/types';
 tones?: Map<number, ToneConfig>;
 ```
 
-*   **No `any`**: Avoid `any` unless absolutely necessary (e.g., at platform boundaries). Use `unknown` or specific types.
+*   **No `any`**: Avoid `any` unless absolutely necessary (e.g., at the Web Audio API / vendor boundary). Use `unknown` or specific types.
 *   **Strict Null Checks**: Handle `null` and `undefined` explicitly.
 *   **No Type Assertions in Logic**: Prefer type guards and type narrowing over `as Type` assertions.
+*   **No lazy loading of `.ts`/`.tsx` in production code.** Import modules with static top-level `import`/`require`, never deferred (`require()` inside a function body, `await import()` at call time). Lazy loading hides import-graph problems, breaks tree-shaking, and papers over a broken inclusion instead of fixing it. **Lazy loading IS permitted inside test code** (jest/vitest, `.test.ts`, `__tests__/`) where deferring an import keeps heavy/native modules out of the test graph — this is also the documented exception for the vendored `open_grand` `.mjs` dynamic imports in `src/vendor/grand/` (runtime payload boundary; see `docs/vibe-model/grand-mode-learnings.md`).
 
 ## 5. Typing External Data Sources
 
-**Principle:** External data (APIs, user input) is untyped by default. Always apply explicit types to prevent runtime errors.
+**Principle:** External data (APIs, user input, persisted state) is untyped by default. Always apply explicit types to prevent runtime errors.
 
 ### User Input
 
@@ -248,9 +311,43 @@ if (isNaN(freq) || freq < 20 || freq > 20000) {
 playTone(freq);
 ```
 
+### API Responses
+
+**Bad Practice:**
+```typescript
+// BAD: Untyped fetch response
+const response = await fetch('/api/profiles');
+const data = await response.json();  // Type: any
+console.log(data.profileId);  // No validation
+```
+
+**Good Practice:**
+```typescript
+// GOOD: Define API response type
+interface ProfilesApiResponse {
+  profileId: string;
+  bCoefficients: number[];
+}
+
+const response = await fetch('/api/profiles');
+const data = await response.json() as ProfilesApiResponse;
+console.log(data.profileId);  // Type-checked
+```
+
+### Key Rules
+
+1.  **Never trust untyped external data** - Always apply an explicit type or interface.
+2.  **Runtime Validation** - `as Type` does not validate data at runtime. You must still check for `undefined` optional fields, `NaN` numbers, or use a type guard for anything not under your control.
+3.  **Use type assertions** - Cast with `as TypeName` to enforce schema matching during development, after guarding against invalid values.
+
 ## 6. Default Constants for Complex Types
 
 **Principle:** For types with many fields (especially interfaces with 5+ properties), always provide a `DEFAULT_<TYPENAME>` constant. This makes creating new instances trivial and prevents initialization errors from missing fields.
+
+**Why this matters:**
+- **Consistency:** Ensures all instances start with the same baseline values.
+- **Maintainability:** When adding new fields to a type, update the default constant once instead of hunting down every initialization.
+- **Type Safety:** Prevents runtime errors from undefined fields in strict environments (e.g., persisting store state).
 
 **Pattern:**
 ```typescript
@@ -288,12 +385,22 @@ const tone: ToneConfig = {
   centsOffset: 0,
   numPartials: 10,
   sustainDuration: 2.0,
+  // Forgot a field later added to the type — or a new field misses an init site!
+};
+```
+
+**Good Practice:**
+```typescript
+// GOOD: Use default constant and override only what you need
+const tone: ToneConfig = {
+  ...DEFAULT_TONE_CONFIG,
+  frequency: 880,
 };
 ```
 
 **Rules:**
 - Name the constant `DEFAULT_<TYPENAME>` (e.g., `DEFAULT_TONE_CONFIG`).
-- Initialize all fields to sensible defaults.
+- Initialize all fields to `null` for optional fields or sensible defaults for required ones.
 - Place the constant immediately after the type definition.
 - Use this pattern for any interface with more than 5 fields.
 
@@ -302,9 +409,9 @@ const tone: ToneConfig = {
 **Principle:** Prefer `switch` statements over complex `if/else` chains, especially for variables that represent a set of modes or types (e.g., `TuningSimPhase`, `PianoProfileName`).
 
 **Why this matters:**
-- **Exhaustiveness:** You can use a `default` case to handle unexpected values.
-- **Maintainability:** As more types are added, a `switch` statement is easier to audit.
-- **Clarity:** `switch` statements clearly signal branching based on a single variable.
+- **Exhaustiveness:** You can use a `default` case to handle unexpected values or ensure all possible paths are covered.
+- **Maintainability:** As more types are added (e.g., a new tuning sim phase), a `switch` statement is easier to audit for missing logic than a series of `if/else if` blocks.
+- **Clarity:** `switch` statements clearly signal that you are branching based on the value of a single variable.
 
 **Bad Practice:**
 ```typescript
@@ -313,7 +420,7 @@ if (phase === 'idle') {
 } else if (phase === 'playing') {
   // logic
 }
-// If a new phase is added, this code silently fails.
+// If a new phase is added, this code silently fails or does nothing.
 ```
 
 **Good Practice:**
@@ -329,18 +436,37 @@ switch (phase) {
     // logic
     break;
   default:
-    // GOOD: Always handle the default case
+    // GOOD: Always handle the default case to catch unhandled paths
     console.error(`Unhandled phase: ${phase}`);
 }
 ```
 
 ## 8. Null/Undefined Checks: Using `const` to Satisfy Linters
 
-**Principle:** When a linter warns that a variable might be `null` or `undefined` even after a guard clause, extract it to a `const` to reset the type narrowing context.
+**Principle:** When a linter warns that a variable might be `null` or `undefined` even after a guard clause, extract it to a `const` to reset the type narrowing context. This is cleaner than using non-null assertions (`!`).
+
+### The Problem
+
+TypeScript's type narrowing sometimes "forgets" that you've checked a variable. This happens especially across function boundaries or in complex control flow.
+
+**Bad Practice: Using non-null assertions (`!`)**
+```typescript
+// BAD: Non-null assertions hide potential bugs
+if (!validateToneExists(activeTone, 'action')) return;
+
+const midi = noteOnEvent.midi;
+if (!validateNote(activeTone, midi, 'action')) {
+  const newTone = cloneTone(activeTone!); // BAD: Using ! assertion
+  addToneError(newTone, midi);
+  return;
+}
+```
+
+**Problem**: The `!` operator tells TS to "trust me, it's not null" — but if validation truly failed, this causes runtime crashes. It also silences legitimate warnings.
 
 ### The Solution: Extract to `const`
 
-When you've validated a variable exists, extract it to a `const`. This resets TypeScript's type narrowing and satisfies linters.
+When you've validated a variable exists, extract it to a `const`. This resets TypeScript's type narrowing and satisfies linters without forcing assertions.
 
 **GOOD: Extract to const, THEN check for null**
 ```typescript
@@ -349,22 +475,26 @@ const validConfig = toneConfig;
 
 // Step 2: Check for null - NOW TypeScript narrows type
 if (!validConfig) {
-  return;
+  return; // Exit early
 }
 
-// Step 3: Use the extracted const - TypeScript knows it's ToneConfig
-playTone(validConfig.frequency, validConfig.B);
+// Step 3: Use the extracted const - TypeScript knows it's ToneConfig (not null)
+const freq = validConfig.frequency;
+playTone(freq, validConfig.B); // GOOD: No ! assertion needed
+
+// Continue using validConfig - type narrowing is maintained
 ```
 
 ### When to Use This Pattern
 
-- **Guard clauses**: Extract to `const` FIRST, then immediately check for `null`/`undefined`.
-- **Parameter validation**: Extract parameter to `const`, then check it.
+- **Guard clauses**: Extract to `const` FIRST, then immediately check for `null`/`undefined`. The check itself narrows type.
+- **Parameter validation**: Extract parameter to `const`, then check it. This is the only way to reset type narrowing across function boundaries.
 - **Before long code blocks**: If you have multiple statements using the same variable, extract once at the top and check immediately.
+- **Avoid calling validation helpers and expecting type narrowing**: Helper functions like `isValidToneConfig()` that return `boolean` don't narrow types (use type-predicate guards — see §9 — or extract to `const` and do explicit null checks).
 
 ## 9. Type Narrowing with Guards and Derived Variables
 
-**Principle:** When a variable can have multiple types (union types), use type guards to check the actual type, then create a new variable with that specific type for all further operations.
+**Principle:** When a variable can have multiple types (union types), use type guards to check the actual type, then create a new variable with that specific type for all further operations. This is safer than repeatedly casting or using non-null assertions.
 
 ### The Pattern
 
@@ -372,29 +502,47 @@ playTone(validConfig.frequency, validConfig.B);
 2. **Create a new variable** with the narrowed type (type assertion)
 3. **Use the new variable** for all subsequent operations
 
+### Why This Matters
+
+- **Type Safety:** TypeScript knows the exact type and can provide proper autocomplete and error checking
+- **No Repeated Casts:** Instead of `as ToneConfig` everywhere, cast once and use consistently
+- **Self-Documenting Code:** Variable names like `validConfig` clearly indicate the expected type
+- **Easier Refactoring:** If the type changes, you only update the assertion in one place
+
 ### Real-World Example
 
 **Bad Practice: Repeated type assertions**
 ```typescript
 // BAD: Using `as` repeatedly throughout component
-const freq = (config as ToneConfig).frequency;
+const frequency = (config as ToneConfig).frequency;
+
 const B = (config as ToneConfig).B;
+
+// ... later in your code ...
 const cents = (config as ToneConfig).centsOffset;
+
+// ... and again ...
+const partials = (config as ToneConfig).numPartials;
 ```
 
 **Good Practice: Type guard + derived variable**
 ```typescript
 // GOOD: Check once, create derived variable, use everywhere
+
+// 1. Type guard check
 if (!config || !isValidToneConfig(config)) {
+  logger.warn('Component rendered with invalid tone config');
   return null;
 }
 
+// 2. Create derived variable with known type
 const toneConfig = config as ToneConfig;
 
-// Use the typed variable throughout - NO MORE CASTS NEEDED
-const freq = toneConfig.frequency;
+// 3. Use the typed variable throughout - NO MORE CASTS NEEDED
+const frequency = toneConfig.frequency;
 const B = toneConfig.B;
 const cents = toneConfig.centsOffset;
+const partials = toneConfig.numPartials;
 ```
 
 ### Type Guard Functions
@@ -402,7 +550,7 @@ const cents = toneConfig.centsOffset;
 Always prefer using helper functions for type guards:
 
 ```typescript
-// Type guard function
+// Type guard function - returns true if the value is a valid ToneConfig
 export function isToneConfig(config: unknown): config is ToneConfig {
   return (
     typeof config === 'object' &&
@@ -415,13 +563,13 @@ export function isToneConfig(config: unknown): config is ToneConfig {
 // Usage - TypeScript now knows `config` is `ToneConfig` inside the if
 if (isToneConfig(config)) {
   // config is automatically narrowed to ToneConfig here
-  playTone(config.frequency, config.B);
+  playTone(config.frequency, config.B); // No cast needed!
 }
 ```
 
 ## 10. React Hooks: Wrapper Component Pattern for Conditional Rendering
 
-**Principle:** React Hooks must be called in the exact same order on every render. When a component needs to validate props/context before rendering, use a **wrapper component pattern**.
+**Principle:** React Hooks must be called in the exact same order on every render. You cannot call hooks after an early return or inside conditional blocks. When a component needs to validate props/context before rendering, use a **wrapper component pattern** to satisfy the Rules of Hooks.
 
 ### The Solution: Wrapper + Inner Component
 
@@ -434,7 +582,7 @@ Split into two components:
 ```typescript
 // Step 1: Define props interface for validated data
 interface PianoKeyboardProps {
-  activeNotes: Map<number, ToneConfig>;
+  activeNotes: Map<number, ToneConfig>;  // Strongly typed - not nullable
   onNoteOn: (midi: number) => void;
   onNoteOff: (midi: number) => void;
 }
@@ -447,11 +595,10 @@ function PianoKeyboardIntern({
 }: PianoKeyboardProps) {
   const [keys, setKeys] = useState<PianoKey[]>([]);
 
+  // GOOD: No early returns before hooks - component only renders when valid
+
   // GOOD: All hooks called unconditionally
-  useEffect(() => {
-    // Initialize keyboard
-    setKeys(generatePianoKeys());
-  }, []);
+  const keyboardKeys = useMemo(() => generatePianoKeys(), []);
 
   // ... rest of component logic
 
@@ -471,6 +618,7 @@ export default function PianoKeyboard() {
     return <div className="keyboard-area empty" />;
   }
 
+  // GOOD: Inner component only renders with valid data
   return (
     <PianoKeyboardIntern
       activeNotes={activeTones}
@@ -489,7 +637,7 @@ export default function PianoKeyboard() {
 
 ## 11. Naming Conventions
 
-*   **Types/Interfaces/Enums**: `PascalCase` (e.g., `ToneConfig`, `PianoProfileName`, `TuningSimPhase`).
+*   **Types/Interfaces/Enums**: `PascalCase` (e.g., `ToneConfig`, `PianoKey`, `TuningSimPhase`).
 *   **Components**: `PascalCase` (e.g., `VirtualKeyboard`, `ProfilePicker`, `CentsJogWheel`).
 *   **Variables/Functions**: `camelCase` (e.g., `calculateFrequency`, `isValidToneConfig`, `playTone`).
 *   **Constants**: `UPPER_CASE` (e.g., `MAX_PARTIALS`, `DEFAULT_A4`, `MIDI_A0`).
@@ -501,8 +649,8 @@ export default function PianoKeyboard() {
 Place type definitions in appropriate locations:
 
 *   **Shared types**: `src/types/`
-    *   `index.ts` - All shared types and constants
-    *   MIDI constants, breakpoints, piano types, audio config
+    *   `index.ts` - All shared types and constants (MIDI constants, breakpoints, piano types, audio config)
+    *   `midi.ts` - MIDI input types (note events, channel/velocity types)
 
 *   **Audio types**: Co-locate with audio code
     *   `src/audio/` - Audio engine and related types
@@ -519,9 +667,12 @@ Place type definitions in appropriate locations:
 ```
 src/
 ├── types/
-│   └── index.ts                 # All shared types and constants
+│   ├── index.ts                 # All shared types and constants
+│   └── midi.ts                  # MIDI input types
 ├── audio/
 │   ├── audioEngine.ts           # Audio engine implementation
+│   ├── grandEngine.ts           # open_grand physical engine wrapper
+│   ├── engineRouter.ts          # Engine selection/handoff authority
 │   ├── envelope.ts              # ADSR envelope
 │   └── partialFreq.ts           # Partial frequency calculations
 ├── store/
@@ -536,8 +687,8 @@ src/
 │   ├── stretchTargets.ts        # Stretch calculation
 │   └── ...
 ├── bCoefficients/
-│   ├── profiles.ts              # Piano profiles
-│   └── rigaud.ts                # Rigaud model
+│   ├── profiles.ts              # Piano profiles + B-coefficient data
+│   └── ...
 ├── components/
 │   ├── VirtualKeyboard.tsx
 │   ├── ProfilePicker.tsx
@@ -599,8 +750,8 @@ const adjustedCents: CentsOffset = clampCents(rawCents);
 
 ### Test File Organization
 
-*   **Unit tests**: Co-locate with the file they test, using `.test.ts` or `.spec.ts` suffix
-*   **Integration tests**: Not currently implemented
+*   **Unit tests**: Co-locate with the file they test, using `.test.ts` or `.spec.ts` suffix (run with Vitest)
+*   **E2E tests**: `e2e/` (Playwright)
 
 ### Type Safety in Tests
 
@@ -654,8 +805,45 @@ export const usePianoStore = create<PianoState>((set, get) => ({
 }));
 ```
 
+## 16. Accessibility Labels on Interactive Components
+
+**Principle:** Every interactive component (button, list item, clickable div, icon-only
+control) MUST provide an accessible name. Fake Piano is a web-only PWA, so use the
+native HTML accessibility attributes directly: `aria-label` for the accessible name and
+`data-testid` for Playwright selectors. Do not rely on visual text alone for icon-only
+controls.
+
+### Pattern
+
+- Controls with visible text (e.g., a Save button) derive their accessible name from the
+  text content — `aria-label` is optional (override only, e.g., to add context).
+- Icon-only button (no text child): `aria-label` is REQUIRED. Without it, a screen reader
+  announces just "button".
+- Prefer real `<button>` elements over clickable `<div>`s — the element type provides the
+  role and keyboard behavior for free.
+- Add `data-testid` for Playwright selectors on icon-only controls or any control tests
+  need to target stably.
+
+### Good Practice
+
+```tsx
+// Text button — name derives from visible text:
+<button className="btn" onClick={handleSave}>Save</button>
+// Icon-only — label required:
+<button aria-label="Close" data-testid="close-btn" className="icon-btn" onClick={onClose}>
+  <Icon name="close" />
+</button>
+```
+
+### Bad Practice
+
+```tsx
+<div onClick={onClose}><Icon name="close" /></div> // no role, no name — screen reader silence
+<button onClick={onClose}><Icon name="close" /></button> // no name — screen reader announces "button"
+```
+
 ---
 
 **Maintained by**: Fake Piano Development Team
-**Last Updated**: June 7, 2026
-**Adapted from**: StroboPro TypeScript Guidelines
+**Last Updated**: December 22, 2026
+**Adapted from**: StroboPro TypeScript Guidelines (parent repo `docs/typescript-guidelines.md`)
