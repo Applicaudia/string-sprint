@@ -212,10 +212,10 @@ export default function App() {
           {import.meta.env.DEV && grandSpikeOn && (
             <button
               onClick={toggleEarCheck}
-              className="controls-bar-btn"
+              className={`controls-bar-btn${earCheckOn ? ' active' : ''}`}
               title="Unmute the Grand spike output gate for a listening check"
             >
-              🔊 Ear
+              {earCheckOn ? '🔊 Ear ON' : '🔇 Ear'}
             </button>
           )}
           <button
