@@ -1,16 +1,32 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import basicSsl from '@vitejs/plugin-basic-ssl';
 import { VitePWA } from 'vite-plugin-pwa';
 import { resolve } from 'path';
 
-export default defineConfig({
+// `--mode lan` serves HTTPS so LAN devices get a secure context — required
+// for AudioWorklet (the Grand spike). Accept the self-signed cert warning.
+export default defineConfig(({ mode }) => ({
   base: '/fakepiano/',
   plugins: [
     react(),
+    mode === 'lan' && basicSsl(),
     VitePWA({
       registerType: 'autoUpdate',
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
+        // Grand spike payload must not precache — fetched on first Grand
+        // activation only (epic: docs/plan-for-grand-mode.md, R8). Covers
+        // public/spike/* AND the lazily-imported vendor chunks Vite emits
+        // under assets/ (voicing/image/scale/sequence/action).
+        globIgnores: [
+          '**/spike/**',
+          '**/voicing-*.js',
+          '**/image-*.js',
+          '**/scale-*.js',
+          '**/sequence-*.js',
+          '**/action-*.js',
+        ],
       },
       includeAssets: ['icon.svg'],
       manifest: {
@@ -21,21 +37,21 @@ export default defineConfig({
         background_color: '#1a1a2e',
         display: 'standalone',
         orientation: 'portrait-primary',
-        start_url: '/',
+        start_url: '.',
         icons: [
           {
-            src: '/icon.svg',
+            src: 'icon.svg',
             sizes: 'any',
             type: 'image/svg+xml',
             purpose: 'any maskable',
           },
           {
-            src: '/icon.svg',
+            src: 'icon.svg',
             sizes: '192x192',
             type: 'image/svg+xml',
           },
           {
-            src: '/icon.svg',
+            src: 'icon.svg',
             sizes: '512x512',
             type: 'image/svg+xml',
           },
@@ -52,9 +68,10 @@ export default defineConfig({
   server: {
     port: 3001,
     host: true,
+    https: mode === 'lan' ? {} : undefined,
   },
   build: {
     outDir: 'dist',
     sourcemap: true,
   },
-});
+}));
