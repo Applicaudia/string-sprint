@@ -82,7 +82,7 @@ See `src/audio/audioEngine.ts` for implementation.
 
 The Grand (Model Sim) engine is the vendored open_grand physical concert-grand
 synthesis (`src/vendor/grand/` verbatim + NOTICE.md; runtime binaries in
-`public/grand/`). Epic plan: `docs/plan-for-grand-mode.md`.
+`public/grand/`). Epic plan: `docs/archive/plans/plan-for-grand-mode.md` (epic closed 2026-12-22 — Grand shipped via the M4 gate lift).
 
 - **Output safety (speaker-feedback incident invariant)**: Grand audio NEVER
   reaches the destination except through the private gain-0 output gate in
@@ -101,7 +101,7 @@ synthesis (`src/vendor/grand/` verbatim + NOTICE.md; runtime binaries in
   must gate on store state, not just UI visibility.
 - **No lazy `.ts/.tsx` in production** — the vendored `.mjs` dynamic imports
   in `grandEngine.ts` are the documented exception (runtime payload boundary;
-  see `docs/vibe-model/grand-mode-learnings.md`).
+  see `docs/vibe-model/archive/grand-mode-learnings.md`).
 - **Retune math**: the lune.bin blob layout constants live in
   `src/audio/grandRetune.ts` (byte-verified; pitch lives entirely in
   `modes[].f` across the five strike layers). Any layout claim cites those

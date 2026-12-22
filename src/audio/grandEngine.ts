@@ -7,7 +7,7 @@
 // asset boundary as the wasm/bin fetches, so the initial JS bundle and a
 // clean Synth session carry zero Grand bytes. Repo rule bans lazy
 // .ts/.tsx loading in production; this is vendored .mjs payload code, the
-// exception is recorded in docs/vibe-model/grand-mode-learnings.md.
+// exception is recorded in docs/vibe-model/archive/grand-mode-learnings.md.
 //
 // Retune (M2): the model region of lune.bin is immutable post-init and the
 // vendored worklet has no message-driven retune, so a cents change rebuilds
