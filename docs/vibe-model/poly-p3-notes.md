@@ -46,5 +46,36 @@ in HELP_SECTION_IDS (typed scroll anchors).
 
 ## Review gates
 
-- Fresh subagent implementation review: pending
-- Codex CLI review (`codex exec`, < /dev/null, capture -o): pending
+### Codex CLI review (`codex exec review --base main`, output /tmp/codex-poly-review.md)
+3 findings — all verified against the code, all resolved:
+
+1. **[P1] Synth headroom under poly** — CONFIRMED: runEngineSync
+   (engineRouter.ts:131) overwrites the master gain with the user volume on
+   every sync, so 16 sustained synth voices summed to ~N × volume → hard
+   clipping (poisoned tuning measurements). FIXED engine-internally:
+   `polyphonicMasterGain(volume, voiceCount)` = volume / max(1, voices),
+   applied by AudioEngine.applyMasterGain() on playTone/stopTone/expiry/
+   setMasterVolume (audioEngine.ts). Mono is bit-identical to the old
+   behavior (count ≤ 1 → volume). Pure helper tested in
+   audioEngine.polyGain.test.ts.
+2. **[P1] Grand eviction under pedal-down keeps ringing** — CONFIRMED
+   mechanically (stopTone sends UP, setSustain sends PEDAL; vendored
+   worklet applies real damper semantics) and ACCEPTED as physically
+   faithful: a concert grand with the pedal down keeps released strings
+   ringing until the pedal lifts. The 16-cap is store bookkeeping truth;
+   resources stay bounded by the engine's per-string DSP (88 strings).
+   DOCUMENTED in the help polyphony section + PR body caveat. No vendored
+   engine changes (verbatim contract).
+3. **[P2] Keyboard auto-repeat steals ownership** — CONFIRMED (repeat
+   keydown landed on the focused key and overwrote the other physical
+   key's hold). FIXED: repeats re-strike (today's audible behavior) but
+   never take ownership (`if (!e.repeat) map.set(...)`); regression test
+   added (VirtualKeyboard.poly.test.tsx).
+
+### Fresh subagent implementation review
+Pending — findings will be folded in when the notification arrives.
+
+### Playwright e2e
+5/5 passed (grand-mode + grand-offline specs incl. strengthened readiness
+assertions) — run before the reviews, re-run before the PR if code changed
+(it did: review fixes → re-run below).

@@ -10,10 +10,20 @@ interface ActiveTone {
   strike?: number;
 }
 
+/** Master gain for a polyphonic mix (Codex poly review P1): the user's
+ *  volume divided by the sounding-voice count, so a chord sums to at most
+ *  ~the single-voice level instead of N × (hard clipping — poisoned tuning
+ *  measurements). Mono (count ≤ 1) is identical to the old behavior. */
+export function polyphonicMasterGain(volume: number, voiceCount: number): number {
+  return volume / Math.max(1, voiceCount);
+}
+
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private tones: Map<number, ActiveTone> = new Map();
+  /** User volume as last set by setMasterVolume (null until first sync). */
+  private volume: number | null = null;
 
   /** Called when a tone's natural decay completes and the note should be
    *  removed from the store. Wired externally to keep engine store-agnostic. */
@@ -48,6 +58,10 @@ export class AudioEngine {
     const ctx = new AudioContext();
     const gain = ctx.createGain();
     gain.connect(ctx.destination);
+    // Pre-sync placeholder only: the real staging is applyMasterGain()
+    // (polyphonicMasterGain), applied by runEngineSync's setMasterVolume
+    // before any tone can play. The old 1/MAX_SIMULTANEOUS_TONES headroom
+    // was always overwritten by that first sync.
     gain.gain.value = AUDIO_CONFIG.MAX_SIMULTANEOUS_TONES > 0
       ? 1 / AUDIO_CONFIG.MAX_SIMULTANEOUS_TONES
       : 1;
@@ -149,6 +163,7 @@ export class AudioEngine {
         const current = this.tones.get(midiNote);
         if (current && current.cleanupTimeout === timeoutId) {
           this.tones.delete(midiNote);
+          this.applyMasterGain();
         }
 
         // Sync store so the sync effect doesn't resurrect the note
@@ -158,6 +173,7 @@ export class AudioEngine {
     }
 
     this.tones.set(midiNote, { oscillators, partialGains, envelopeGain, cleanupTimeout, strike: config.strike });
+    this.applyMasterGain();
   }
 
   toneStrikeId(midiNote: number): number | undefined {
@@ -210,6 +226,7 @@ export class AudioEngine {
     }, cleanupMs);
 
     this.tones.delete(midiNote);
+    this.applyMasterGain();
   }
 
   stopAll(): void {
@@ -220,9 +237,15 @@ export class AudioEngine {
   }
 
   setMasterVolume(volume: number): void {
-    if (this.masterGain) {
-      this.masterGain.gain.value = volume;
-    }
+    this.volume = volume;
+    this.applyMasterGain();
+  }
+
+  /** Recompute the master node gain for the current voice count — the
+   *  polyphonic staging point (see polyphonicMasterGain). */
+  private applyMasterGain(): void {
+    if (!this.masterGain || this.volume === null) return;
+    this.masterGain.gain.value = polyphonicMasterGain(this.volume, this.tones.size);
   }
 
   isToneActive(midiNote: number): boolean {

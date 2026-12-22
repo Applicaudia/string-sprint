@@ -51,7 +51,7 @@ export const HELP_SECTIONS: HelpSection[] = [
     title: 'Polyphonic mode',
     body: [
       'By default Fake Piano is monophonic: each new key strike replaces the previous tone, like a single-note tone generator. Tick the Polyphonic checkbox in the controls bar to let up to 16 notes sound together — useful for checking intervals and chords against Strobopro.',
-      'When more than 16 keys sound at once, the oldest still-sounding note is released to make room, which keeps the audio engine responsive on phones. Turning the checkbox off does not cut notes that are already sounding; your next strike returns to the single-tone behavior. Like the engine choice, the setting is not persisted — it resets to off when the page reloads.',
+      'When more than 16 keys sound at once, the oldest still-sounding note is released to make room, which keeps the audio engine responsive on phones. With ∞ Sustain held down on the Grand (Model Sim) engine, a released note keeps ringing until the pedal lifts — as on a real grand — so the pedal, not the cap, damps it. Turning the checkbox off does not cut notes that are already sounding; your next strike returns to the single-tone behavior. Like the engine choice, the setting is not persisted — it resets to off when the page reloads.',
     ],
   },
   {

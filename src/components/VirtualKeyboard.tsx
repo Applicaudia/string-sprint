@@ -28,10 +28,10 @@ export default function VirtualKeyboard() {
   // ('Enter' | ' ') holding each. Enter and Space are independent keys, so
   // two piano keys can be held at once; the old single-value ref lost the
   // first hold when the second key activated, latching it under ∞ Sustain
-  // (same bug class as the per-pointer map above). Auto-repeat fires keydown
-  // on the FOCUSED key, so a focus change mid-press can add a second entry
-  // for the same physical key — keyup releases every entry that physical
-  // key is holding (one release ends all of its activations).
+  // (same bug class as the per-pointer map above). Auto-repeat re-fires
+  // keydown on the FOCUSED key — repeats re-strike but never take ownership
+  // (see handleKeyDown), so keyup releases exactly what that physical key
+  // activated, wherever focus has moved since.
   type PhysicalHoldKey = 'Enter' | ' ';
   const keyboardHeldRef = useRef(new Map<number, PhysicalHoldKey>());
   const lastClientXRef = useRef<number | null>(null);
@@ -265,7 +265,12 @@ export default function VirtualKeyboard() {
       case ' ':
         e.preventDefault();
         if (isKeyDisabled(midi)) return;
-        keyboardHeldRef.current.set(midi, e.key);
+        // Auto-repeat re-strikes (today's behavior) but must NOT take
+        // ownership: a repeat delivered to the focused key after a focus
+        // change would overwrite the physical key that actually holds it,
+        // and releasing that physical key would then cut a hold belonging
+        // to the OTHER physical key (Codex poly review P2).
+        if (!e.repeat) keyboardHeldRef.current.set(midi, e.key);
         playNote(midi, undefined, { physical: true });
         selectKey(midi);
         return;

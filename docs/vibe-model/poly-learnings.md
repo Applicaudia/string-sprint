@@ -8,3 +8,17 @@
   keys. Latent under mono, audible under poly (stale pedalDeferred entry
   cuts an unrelated later tone at the same key on pedal-up). Fix: clean
   evicted keys' entries wherever a replace/evict removes their tones.
+- (P2) Enter and Space are TWO independent physical keys both mapped to
+  button activation — a single-value held ref loses the first hold when
+  the second activates (latch under ∞ Sustain). Hold maps must key by
+  physical key (or pointer id), and keyup must release by physical key,
+  not by focused element (auto-repeat fires keydown on whatever is
+  focused, so a focus change mid-press moves the visible target).
+- (P2 test infra) Component tests: wrap zustand mutations in act() or the
+  DOM lags the store; the minimap keyboard spans NUM_KEYS=100 (midi
+  9..108, 59 whites) — do not assume the standard 88/52 layout.
+- (P3) The S5 harness chord is a slice of a midis array — extending the
+  array (not the slice) is how new voice counts are added. Synth engine
+  voice-count is NOT covered by these harnesses (Grand-only); store a
+  caveat in the PR when shipping caps validated on Grand alone.
+

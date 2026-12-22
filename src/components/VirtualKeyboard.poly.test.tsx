@@ -82,4 +82,20 @@ describe('VirtualKeyboard Enter/Space dual hold (keyboardHeldRef Map)', () => {
     expect(usePianoStore.getState().activeTones.size).toBe(0);
     expect(usePianoStore.getState().heldKeys.size).toBe(0);
   });
+
+  it('auto-repeat re-strikes but never steals ownership (Codex poly review P2)', () => {
+    render(<VirtualKeyboard />);
+    const c4 = screen.getByRole('button', { name: 'Play C4' });
+    const e4 = screen.getByRole('button', { name: 'Play E4' });
+
+    fireEvent.keyDown(c4, { key: 'Enter' }); // C4 held by Enter
+    fireEvent.keyDown(e4, { key: ' ' }); // E4 held by Space
+    // Enter auto-repeat lands on the now-focused E4 — must re-strike, not
+    // overwrite Space's ownership.
+    fireEvent.keyDown(e4, { key: 'Enter', repeat: true });
+
+    fireEvent.keyUp(e4, { key: 'Enter' }); // releases what ENTER holds (C4)
+    expect(usePianoStore.getState().activeTones.has(60)).toBe(false);
+    expect(usePianoStore.getState().activeTones.has(64)).toBe(true); // Space's hold survives
+  });
 });

@@ -46,22 +46,28 @@ per-key). Monophony is a store-behavior choice, not a technical ceiling.
 
 ## Epic milestone progression
 
-- [ ] **P1 — Store polyphony core** (TDD): `polyphonic` state + action +
+- [x] **P1 — Store polyphony core** (TDD): `polyphonic` state + action +
       checkbox-style gating in `playNote` only (physical path): additive
       insert, oldest-eviction at cap, per-key bookkeeping; ghost-key fix;
       jog-wheel retrigger stays per-key replace (stop+play same key =
       legal under additive store). Multi-key unit tests: N-key strike,
       re-strike identity on 2 keys, cap eviction order, pedal-defer with
       N keys, ghost invariant, engine-switch filter with N tones.
-- [ ] **P2 — UI + MIDI**: "Polyphonic" checkbox next to ∞ Sustain (copy
+      (587be45 — 15-case matrix, suite 316 green; orchestrator APPROVED.)
+- [x] **P2 — UI + MIDI**: "Polyphonic" checkbox next to ∞ Sustain (copy
       the ∞ Sustain label pattern, App controls bar); `keyboardHeldRef`
       Map; verify VirtualKeyboard aria-pressed/minimap/NoteSelector light
       N keys (expected free); MIDI input expected zero-change (explorer
       says poly-ready — prove with a 2-controller test); component tests.
+      (3676fcc — checkbox + hold Map + 10 tests; MIDI zero-change proven
+      against the real store; suite 326 green.)
 - [ ] **P3 — Measure + ship**: 16-voice S5 on desktop + Mate (existing
       parameterized harnesses; Kirin fallback to 8 if it fails); Help
       section touch; implementation gate + Codex review + PR + merge on
       green CI; sweep + archive (same contract as grand-mode epic).
+      (Desktop 16-voice PASS f0d49ab; Mate LOCKED → mobile PENDING per
+      D1 — merge deferred to handoff; help section done; review gates in
+      flight.)
 
 ## Discovery evidence (explorers, 2026-12-22)
 
