@@ -124,9 +124,27 @@ fresh pages can never reach speakers by default.)
 
 ## Open items
 
-1. S4 human ear check (user listens, silent-verification done).
-2. CPU measurement with proper instrumentation + 48kHz check.
-3. Mobile browser spot check (plan threshold).
+1. CPU measurement with proper instrumentation + 48kHz check.
+2. Mobile browser spot check (plan threshold).
+
+## Human ear check — DONE (2026-12-22, user, via LAN HTTPS)
+
+User played the Grand engine on a second PC (https LAN dev mode) and
+confirmed it works. Findings: notes below A0 are silent — correct, the
+fitted model has 88 strings (A0=C8... A0–C8); the virtual keyboard exposes
+sub-A0 keys (down to A-1) that are dead in Grand but playable in Synth.
+M1 decision: restrict/clamp keyboard range in Grand mode. Ear button was
+removed after the check — human Grand activation now ramps the gate open;
+`muteAgain()` on exit keeps the never-left-open invariant.
+
+## Grand-mode UX pass (/impeccable, spike-grade)
+
+- Tuner row: Concert Grand strip (name + "88-key acoustic model · synth-only
+  controls hidden") replaces NoteSelector + CentsJogWheel.
+- Controls bar: ProfilePicker, B Curve, Reset Tuning hidden in Grand.
+- Basslines, sweep controls, tuning-sim panel, B-curve overlay hidden (R4/R5).
+- `grand-active` grid (4 rows): keyboard grows into freed space.
+- Detector clean; screenshots verified desktop + mobile, both modes.
 
 ## S7 — spike review gate
 
