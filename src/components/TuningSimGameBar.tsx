@@ -1,5 +1,5 @@
 import { usePianoStore } from '@/store/pianoStore';
-import { NUM_KEYS } from '@/types';
+import { NUM_KEYS, MIDI_A0, MIDI_LOWEST } from '@/types';
 
 export default function TuningSimGameBar() {
   const selectedKeyId = usePianoStore((s) => s.selectedKeyId);
@@ -8,7 +8,11 @@ export default function TuningSimGameBar() {
   const revealResults = usePianoStore((s) => s.revealResults);
   const randomizeUncommitted = usePianoStore((s) => s.randomizeUncommitted);
   const stopTuningSim = usePianoStore((s) => s.stopTuningSim);
+  const grandActive = usePianoStore((s) => s.engine === 'grand');
 
+  // Grand mode plays the 88 standard keys only — the denominator must match
+  // the playable key set or the game could never reach "all committed".
+  const totalKeys = grandActive ? NUM_KEYS - (MIDI_A0 - MIDI_LOWEST) : NUM_KEYS;
   const committedCount = tuningSimCompleted.size;
   const canCommit = selectedKeyId !== null && !tuningSimCompleted.has(selectedKeyId);
 
@@ -38,7 +42,7 @@ export default function TuningSimGameBar() {
     }}>
       <span style={{ fontSize: 12, color: 'var(--color-text-dim)' }}>Tuning Practice</span>
       <span style={{ fontSize: 12, fontWeight: 600 }}>
-        {committedCount}/{NUM_KEYS} committed
+        {committedCount}/{totalKeys} committed
       </span>
       <button
         onClick={() => selectedKeyId && commitNote(selectedKeyId)}

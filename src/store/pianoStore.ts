@@ -248,16 +248,27 @@ export const usePianoStore = create<PianoStore>()((set, get) => ({
       // DEV gate — production builds can never enter Grand (M1: feature flag
       // stays on until M4's capability + evidence work).
       if (!import.meta.env.DEV) return;
-      // Grand ignores cents offsets (M2 scope) — refuse during a sweep take
-      // or a running tuning game instead of stranding an unscorable game.
-      if (isOffsetEditingLocked(get())) return;
+      // Sweep takes stay Synth-only (R4). The tuning game IS allowed in
+      // Grand since M2 (offsets drive the engine's cents transform), so the
+      // old tuningSimPhase pick-block is gone.
+      if (get().sweepPhase !== 'idle') return;
       // Atomic tone drop: Grand renders only the 88 standard keys — a
       // sustained sub-A0 tone or a Synth-only custom tone (e.g. Crazy
       // Strobe) would survive the handoff as an unplayable stuck entry.
       const activeTones = new Map(
         [...get().activeTones].filter(([midi]) => midi >= MIDI_A0 && midi <= MIDI_C8),
       );
-      set({ engine, grandState: 'loading', grandError: null, activeTones });
+      // A sub-A0 selection would be a silent, editable dead key in Grand.
+      const selectedKeyId = get().selectedKeyId;
+      const clampedSelection =
+        selectedKeyId !== null && selectedKeyId < MIDI_A0 ? MIDI_A0 : selectedKeyId;
+      set({
+        engine,
+        grandState: 'loading',
+        grandError: null,
+        activeTones,
+        ...(clampedSelection !== selectedKeyId ? { selectedKeyId: clampedSelection } : {}),
+      });
     } else {
       set({ engine, grandState: 'idle', grandError: null });
     }
@@ -436,13 +447,18 @@ export const usePianoStore = create<PianoStore>()((set, get) => ({
   // ---------------------------------------------------------------------------
 
   startTuningSim: () => {
-    const { keys } = get();
+    const { keys, engine } = get();
     const bProfile = currentBProfile(get());
     const stretch: StretchStrategy = { kind: 'equal' };
     const targets = computeTargets(stretch, bProfile);
+    // Grand mode exposes only the 88 standard keys — sub-A0 keys are dead
+    // there, so the game must not randomize (or count) them in that mode.
+    const inGameScope = (midi: number) => engine !== 'grand' || midi >= MIDI_A0;
     const nextKeys = keys.map((k) => ({
       ...k,
-      centsOffset: (Math.random() * 2 - 1) * TUNING_SIM_CENTS_RANGE,
+      centsOffset: inGameScope(k.midiNote)
+        ? (Math.random() * 2 - 1) * TUNING_SIM_CENTS_RANGE
+        : 0,
     }));
     set({
       tuningSimPhase: 'playing',
@@ -506,9 +522,10 @@ export const usePianoStore = create<PianoStore>()((set, get) => ({
   },
 
   randomizeUncommitted: () => {
-    const { keys, tuningSimCompleted } = get();
+    const { keys, tuningSimCompleted, engine } = get();
+    const inGameScope = (midi: number) => engine !== 'grand' || midi >= MIDI_A0;
     const nextKeys = keys.map((k) => {
-      if (tuningSimCompleted.has(k.midiNote)) return k;
+      if (tuningSimCompleted.has(k.midiNote) || !inGameScope(k.midiNote)) return k;
       return {
         ...k,
         centsOffset: (Math.random() * 2 - 1) * TUNING_SIM_CENTS_RANGE,

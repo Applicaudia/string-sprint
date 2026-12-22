@@ -9,9 +9,16 @@
 // .ts/.tsx loading in production; this is vendored .mjs payload code, the
 // exception is recorded in docs/vibe-model/grand-mode-learnings.md.
 //
+// Retune (M2): the model region of lune.bin is immutable post-init and the
+// vendored worklet has no message-driven retune, so a cents change rebuilds
+// the worklet node from a patched copy of the pristine parameters (see
+// grandRetune.ts). Voices are lost on re-init — retune clears the active
+// set + pedal and fires onRetune so the router re-strikes held tones.
+//
 // Types for the vendored JS live in src/vendor/grand-vendor.d.ts.
 import { usePianoStore } from '@/store/pianoStore';
 import { MIDI_A0, MIDI_C8 } from '@/types';
+import { RetuneCoordinator, patchModelCents, validateBranchTable } from '@/audio/grandRetune';
 import fitUrl from '@/vendor/grand/src/audio/model.json?url';
 
 const KEY = 0;
@@ -23,6 +30,8 @@ type VoicingMod = typeof import('@/vendor/grand/src/audio/voicing.mjs');
 type ImageMod = typeof import('@/vendor/grand/src/audio/image.mjs');
 type ScaleMod = typeof import('@/vendor/grand/src/audio/scale.mjs');
 type SequenceMod = typeof import('@/vendor/grand/src/audio/sequence.mjs');
+
+type MechImage = ReturnType<ImageMod['mechanismImage']>;
 
 async function fetchBytes(path: string): Promise<ArrayBuffer> {
   const res = await fetch(`${import.meta.env.BASE_URL}grand/${path}`);
@@ -48,7 +57,8 @@ export class GrandEngine {
   private sustain = false;
   private loadPromise: Promise<void> | null = null;
   /** Incremented by dispose(); an in-flight load that finishes against a
-   *  newer generation tears down what it created instead of wiring live. */
+   *  newer generation tears down what it created instead of wiring live.
+   *  Retune swaps are generation-guarded with the same token. */
   private loadGen = 0;
   // OUTPUT SAFETY (user-reported speaker-feedback incident, M0): the worklet
   // is NEVER wired to the destination except through this gain, which is
@@ -57,6 +67,18 @@ export class GrandEngine {
   // engine). unmuteForEarCheck() is the only path to audible output.
   private outputGate: GainNode | null = null;
   private analyser: AnalyserNode | null = null;
+  // Retained for retune node rebuilds (M2 D6): without these a cents change
+  // would need a full re-load (refetch + refit).
+  private pristineParams: ArrayBuffer | null = null;
+  private luneCode: WebAssembly.Module | null = null;
+  private mechModule: WebAssembly.Module | null = null;
+  private mechImage: MechImage | null = null;
+  // Retune serialization (D11): latest-wins, never drops — see
+  // RetuneCoordinator in grandRetune.ts.
+  private readonly retunes = new RetuneCoordinator((effective) => this.doSwap(effective));
+  /** Fired after a successful retune swap: engine voices were cleared, so
+   *  the router re-strikes held store tones (runEngineSync). */
+  onRetune: (() => void) | null = null;
 
   get isLoaded(): boolean {
     return this.node !== null;
@@ -116,48 +138,29 @@ export class GrandEngine {
             'AudioWorklet unavailable — this page is not a secure context. Serve over HTTPS (npm run dev:lan) or use localhost.',
           );
         }
-        const module = await WebAssembly.compile(mechanismBytes);
+        const mechModule = await WebAssembly.compile(mechanismBytes);
+        // Defensive: a corrupt lune.bin must fail at load, not at first patch.
+        validateBranchTable(new DataView(parameters));
         // The string fit runs on the main thread (player.mjs fallback path).
         // Cost measured in spike S5 (~196ms total load incl. fit).
-        const { d } = vendor.makeDSP(module, vendor.scale, ctx.sampleRate, JSON.parse(fitText));
-        const img = vendor.mechanismImage(module, d, ctx.sampleRate);
+        const { d } = vendor.makeDSP(mechModule, vendor.scale, ctx.sampleRate, JSON.parse(fitText));
+        const img = vendor.mechanismImage(mechModule, d, ctx.sampleRate);
         const url = `${import.meta.env.BASE_URL}grand/grand-worklet.bundle.js`;
         await ctx.audioWorklet.addModule(url);
-        const node = new AudioWorkletNode(ctx, 'concert-grand', {
-          processorOptions: {
-            module,
-            image: img,
-            lune: { code: luneCode, parameters, blows: vendor.blows },
-          },
-          outputChannelCount: [2],
-        });
-        // The vendored worklet signals liveness with {type:'ready'} once its
-        // processor is constructed; a degraded setup posts 'fallback'
-        // instead. Await one or the other (bounded) — without this, a dead
-        // processor would look like a ready engine with silent output.
-        await new Promise<void>((resolve, reject) => {
-          const timeout = setTimeout(
-            () => reject(new Error('Grand worklet did not signal ready')),
-            5000,
-          );
-          node.port.onmessage = (e: MessageEvent) => {
-            const type = (e.data as { type?: string } | null)?.type;
-            if (type === 'ready') {
-              clearTimeout(timeout);
-              resolve();
-            } else if (type === 'fallback') {
-              clearTimeout(timeout);
-              reject(new Error('Grand worklet reported a fallback (processor unavailable)'));
-            }
-          };
-        });
+        // Output-safety graph first: gate at 0 + pre-gate analyser, then the
+        // node is connected into it by connectNode().
         const outputGate = ctx.createGain();
         outputGate.gain.value = 0;
         const analyser = ctx.createAnalyser();
         analyser.fftSize = 2048;
-        node.connect(outputGate);
         outputGate.connect(ctx.destination);
-        node.connect(analyser); // pre-gate tap: measurable while gated
+        const node = await this.connectNode(ctx, outputGate, analyser, {
+          mechModule,
+          img,
+          luneCode,
+          parameters,
+          blows: vendor.blows,
+        });
         if (ctx.state === 'suspended') await ctx.resume();
         // Generation re-validation AFTER the last await: a dispose() during
         // the resume must not publish this generation's audio graph.
@@ -170,6 +173,11 @@ export class GrandEngine {
         this.node = node;
         this.outputGate = outputGate;
         this.analyser = analyser;
+        this.pristineParams = parameters;
+        this.luneCode = luneCode;
+        this.mechModule = mechModule;
+        this.mechImage = img;
+        this.retunes.invalidate(); // fresh generation: pristine, nothing parked
         this.pushVolume(usePianoStore.getState().masterVolume);
       } catch (err) {
         // Close the locally owned context on ANY failure path — a leaked
@@ -184,6 +192,111 @@ export class GrandEngine {
       throw err;
     });
     return this.loadPromise;
+  }
+
+  /** Retune the model to `centsByMidi` (MIDI 21..108 → cents deviation from
+   *  the fitted pitch). No-op when not loaded; serialization, skip checks
+   *  and latest-wins parking live in RetuneCoordinator (D11). */
+  retune(centsByMidi: Map<number, number>): void {
+    if (
+      !this.node ||
+      !this.ctx ||
+      !this.pristineParams ||
+      !this.luneCode ||
+      !this.mechModule ||
+      !this.mechImage ||
+      !this.vendor
+    ) {
+      return;
+    }
+    this.retunes.request(centsByMidi);
+  }
+
+  /** Build a fresh node from patched parameters and swap it in (D11 order:
+   *  build → connect → ack → dispose old). Called only by the coordinator;
+   *  on success the voices are gone (D10 bookkeeping clear + onRetune). */
+  private async doSwap(effective: Map<number, number>): Promise<void> {
+    if (!this.ctx || !this.pristineParams || !this.luneCode || !this.mechModule || !this.mechImage || !this.vendor) {
+      throw new Error('Grand retune without retained assets');
+    }
+    const gen = this.loadGen;
+    const patched = patchModelCents(this.pristineParams, effective);
+    const fresh = await this.connectNode(this.ctx, this.outputGate!, this.analyser!, {
+      mechModule: this.mechModule,
+      img: this.mechImage,
+      luneCode: this.luneCode,
+      parameters: patched,
+      blows: this.vendor.blows,
+    });
+    if (gen !== this.loadGen) {
+      // dispose() won the race: this swap must never publish. THROW (not
+      // silent return) so the coordinator leaves its applied-state untouched.
+      fresh.port.postMessage({ type: 'dispose' });
+      fresh.disconnect();
+      throw new Error('Grand retune cancelled by dispose');
+    }
+    const old = this.node;
+    this.node = fresh;
+    // D10: voices died with the old node — clear the bookkeeping or the
+    // router's diff will consider held tones "already active" (no re-strike)
+    // and setSustain will early-return (pedal desync).
+    this.active.clear();
+    this.sustain = false;
+    // The fresh engine starts on vendored defaults — push current settings.
+    this.pushVolume(usePianoStore.getState().masterVolume);
+    if (old) {
+      old.port.postMessage({ type: 'dispose' });
+      old.disconnect();
+    }
+    this.onRetune?.();
+  }
+
+  /** Construct a worklet node, connect it into the given output gate +
+   *  analyser, then await its ready acknowledgement (bounded; 'fallback'
+   *  rejects). Owns the candidate until it resolves: on rejection the node
+   *  is disposed so a failed swap never leaks a processor. */
+  private async connectNode(
+    ctx: AudioContext,
+    outputGate: GainNode,
+    analyser: AnalyserNode,
+    assets: { mechModule: WebAssembly.Module; img: MechImage; luneCode: WebAssembly.Module; parameters: ArrayBuffer; blows: number[] },
+  ): Promise<AudioWorkletNode> {
+    const node = new AudioWorkletNode(ctx, 'concert-grand', {
+      processorOptions: {
+        module: assets.mechModule,
+        image: assets.img,
+        lune: { code: assets.luneCode, parameters: assets.parameters, blows: assets.blows },
+      },
+      outputChannelCount: [2],
+    });
+    try {
+      node.connect(outputGate);
+      node.connect(analyser); // pre-gate tap: measurable while gated
+      // The vendored worklet signals liveness with {type:'ready'} once its
+      // processor is constructed; a degraded setup posts 'fallback' instead.
+      await new Promise<void>((resolve, reject) => {
+        const timeout = setTimeout(
+          () => reject(new Error('Grand worklet did not signal ready')),
+          5000,
+        );
+        node.port.onmessage = (e: MessageEvent) => {
+          const type = (e.data as { type?: string } | null)?.type;
+          if (type === 'ready') {
+            clearTimeout(timeout);
+            resolve();
+          } else if (type === 'fallback') {
+            clearTimeout(timeout);
+            reject(new Error('Grand worklet reported a fallback (processor unavailable)'));
+          }
+        };
+      });
+      return node;
+    } catch (err) {
+      node.port.onmessage = null;
+      node.port.postMessage({ type: 'dispose' });
+      node.disconnect();
+      throw err;
+    }
   }
 
   playTone(midi: number, _config: unknown, infiniteSustain: boolean): void {
@@ -243,7 +356,7 @@ export class GrandEngine {
   }
 
   dispose(): void {
-    this.loadGen++; // invalidates any in-flight load
+    this.loadGen++; // invalidates any in-flight load OR retune swap
     // Self-mute BEFORE anything else: closing the context is async, so a
     // synchronous gate drop guarantees no audible output survives dispose.
     this.muteAgain();
@@ -255,6 +368,11 @@ export class GrandEngine {
     this.vendor = null;
     this.outputGate = null;
     this.analyser = null;
+    this.pristineParams = null;
+    this.luneCode = null;
+    this.mechModule = null;
+    this.mechImage = null;
+    this.retunes.invalidate();
     this.active.clear();
     this.sustain = false;
     // Allow a fresh load() after dispose.

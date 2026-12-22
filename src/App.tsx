@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { usePianoStore } from '@/store/pianoStore';
 import { useAudioEngine } from '@/hooks/useAudioEngine';
-import { ensureGrandLoaded, runEngineSync } from '@/audio/engineRouter';
+import { ensureGrandLoaded, runEngineSync, scheduleGrandRetune } from '@/audio/engineRouter';
 import VirtualKeyboard from '@/components/VirtualKeyboard';
 import KeyboardMinimap from '@/components/KeyboardMinimap';
 import BasslineControls from '@/components/BasslineControls';
@@ -79,13 +79,19 @@ export default function App() {
     runEngineSync();
   }, [engine, grandState, activeTones, masterVolume, infiniteSustain, isAudioInitialized]);
 
+  // Retune scheduling is its OWN effect (Codex M2-2): depending on note/
+  // volume activity would restart the 250ms debounce on every strike and
+  // starve the pending tuning. Only engine state + key offsets may re-arm it.
+  const keys = usePianoStore((s) => s.keys);
+  useEffect(() => {
+    scheduleGrandRetune();
+  }, [engine, grandState, keys]);
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', width: '100%', height: '100%', overflow: 'hidden' }}>
       <div
         id="fakepiano-app"
-        className={
-          sweepActive ? 'sweep-guard-active' : grandActive ? 'grand-active' : undefined
-        }
+        className={sweepActive ? 'sweep-guard-active' : undefined}
         /* inert blocks Tab focus / Enter activation reaching background
            controls during a take (pointer-events alone misses keyboard).
            SweepTakeHud is a sibling of this div, so it stays interactive. */
@@ -93,24 +99,11 @@ export default function App() {
         style={{ flex: 1, minHeight: 0 }}
       >
         {/* Tuner area (Note info left, Jog wheel center, Step buttons right).
-            Grand mode: no synth-only note/partial controls here — the strip
-            names the active instrument instead. */}
+            M2: identical in both engines — the jog wheel now drives the Grand
+            engine's cents transform too. */}
         <section className="tuner-area" data-testid="tuner-area">
-          {grandActive ? (
-            <div className="grand-mode-strip" data-testid="grand-mode-strip">
-              <span className="grand-mode-name">Concert Grand</span>
-              <span className="grand-mode-detail">
-                {grandState === 'loading'
-                  ? 'Loading physical model…'
-                  : '88-key acoustic model · synth-only controls hidden'}
-              </span>
-            </div>
-          ) : (
-            <>
-              <NoteSelector />
-              <CentsJogWheel />
-            </>
-          )}
+          <NoteSelector />
+          <CentsJogWheel />
         </section>
 
         {/* Controls bar — title, profile/engine picker, volume, actions */}
@@ -140,7 +133,9 @@ export default function App() {
             <span style={{ opacity: 0.8 }}>∞ Sustain</span>
           </label>
           <span style={{ flex: 1 }} />
-          {!isPlaying && !grandActive && (
+          {/* Reset Tuning also lives in Grand since M2: offsets are
+              load-bearing there (retune-to-pristine on reset). */}
+          {!isPlaying && (
             <button
               onClick={resetTuning}
               className="controls-bar-btn"
@@ -175,12 +170,12 @@ export default function App() {
           </div>
         )}
 
-        {/* Tuning sim area — M2 scope in Grand mode; hidden meanwhile */}
-        {!grandActive && (
-          <section className="tuning-sim-area" data-testid="tuning-sim-area">
-            <TuningSimPanel />
-          </section>
-        )}
+        {/* Tuning sim area — playable in both engines since M2 (Grand game =
+            tune keys back to the fitted piano's pitch). PTA wizard inside the
+            panel is Synth-only and hides itself in Grand. */}
+        <section className="tuning-sim-area" data-testid="tuning-sim-area">
+          <TuningSimPanel />
+        </section>
 
         {/* Keyboard minimap */}
         <div className="minimap-area" data-testid="minimap-area">

@@ -115,6 +115,12 @@ vi.mock('@/audio/grandEngine', () => {
       this.calls.push('dispose');
     }
 
+    retune(_cents: Map<number, number>): void {
+      this.calls.push('retune');
+    }
+
+    onRetune: (() => void) | null = null;
+
     isToneActive(midi: number): boolean {
       return this.active.has(midi);
     }
@@ -135,6 +141,7 @@ interface Fixture {
   store: (typeof import('@/store/pianoStore'))['usePianoStore'];
   ensureGrandLoaded: (typeof import('@/audio/engineRouter'))['ensureGrandLoaded'];
   runEngineSync: (typeof import('@/audio/engineRouter'))['runEngineSync'];
+  scheduleGrandRetune: (typeof import('@/audio/engineRouter'))['scheduleGrandRetune'];
   getCurrentEngine: (typeof import('@/audio/engineRouter'))['getCurrentEngine'];
   getGrandEngine: (typeof import('@/audio/engineRouter'))['getGrandEngine'];
   getSynthEngine: (typeof import('@/audio/engineRouter'))['getSynthEngine'];
@@ -158,6 +165,7 @@ async function fresh(): Promise<Fixture> {
     store: usePianoStore,
     ensureGrandLoaded: router.ensureGrandLoaded,
     runEngineSync: router.runEngineSync,
+    scheduleGrandRetune: router.scheduleGrandRetune,
     getCurrentEngine: router.getCurrentEngine,
     getGrandEngine: router.getGrandEngine,
     getSynthEngine: router.getSynthEngine,
@@ -281,5 +289,67 @@ describe('engine handoff (re-strike)', () => {
     const calls = f.last()!.calls;
     expect(calls).toContain('volume:0.8');
     expect(calls).toContain('sustain:true');
+  });
+});
+
+describe('grand retune (M2)', () => {
+  let f: Fixture;
+  beforeEach(async () => {
+    f = await fresh();
+  });
+
+  it('debounces offset changes into one retune ~250ms after the last commit', async () => {
+    vi.useFakeTimers();
+    try {
+      await enterReadyGrand(f);
+      const callsBefore = f.last()!.calls.filter((c) => c === 'retune').length;
+      const keys = f.store.getState().keys;
+      f.store.setState({
+        keys: keys.map((k) => (k.midiNote === 69 ? { ...k, centsOffset: 12.5 } : k)),
+      });
+      f.scheduleGrandRetune();
+      f.store.setState({
+        keys: keys.map((k) => (k.midiNote === 69 ? { ...k, centsOffset: -7 } : k)),
+      });
+      f.scheduleGrandRetune();
+      vi.advanceTimersByTime(250);
+      const retuneCalls = f.last()!.calls.filter((c) => c === 'retune').length;
+      expect(retuneCalls).toBe(callsBefore + 1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not schedule a retune outside a ready Grand session', async () => {
+    vi.useFakeTimers();
+    try {
+      // Synth engine, grandState idle — the scheduler must be a no-op: no
+      // retune call lands anywhere. (The mock instance is shared across
+      // tests in this file, so compare counts, not absolute values.)
+      const retunesBefore = f.last()?.calls.filter((c) => c === 'retune').length ?? 0;
+      f.scheduleGrandRetune();
+      vi.advanceTimersByTime(300);
+      expect(f.getCurrentEngine()).toBeNull();
+      expect(f.last()?.calls.filter((c) => c === 'retune').length ?? 0).toBe(retunesBefore);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('onRetune fires runEngineSync → held tones re-strike (voices-lost recovery)', async () => {
+    await enterReadyGrand(f);
+    f.store.getState().playNote(64);
+    f.runEngineSync();
+    expect(f.last()!.calls).toContain('play:64');
+    f.store.getState().setInfiniteSustain(true);
+    f.runEngineSync();
+
+    // Simulate the swap: voices died, engine cleared its bookkeeping (D10),
+    // onRetune fires — the router must re-strike the held store tone.
+    const eng = f.getGrandEngine() as unknown as { active: Set<number>; onRetune: (() => void) | null; calls: string[] };
+    eng.active.clear();
+    const playsBefore = eng.calls.filter((c) => c === 'play:64').length;
+    eng.onRetune?.();
+    expect(eng.calls.filter((c) => c === 'play:64').length).toBe(playsBefore + 1);
   });
 });

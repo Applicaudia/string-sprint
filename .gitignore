@@ -14,3 +14,6 @@ vitest.config.d.ts
 # Playwright MCP
 .playwright-mcp/
 
+
+# graphify output (parent repo owns the graph submodule)
+graphify-out/
