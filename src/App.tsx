@@ -41,12 +41,25 @@ export default function App() {
   // plan forbids exposing the untested payload in production builds).
   // Disposable; M1 replaces with the real engine seam.
   const [grandSpikeOn, setGrandSpikeOn] = useState(false);
+  const [earCheckOn, setEarCheckOn] = useState(false);
+  const toggleEarCheck = () => {
+    const grand = getGrandSpike();
+    if (earCheckOn) {
+      grand.muteAgain();
+      setEarCheckOn(false);
+    } else {
+      // User-initiated listening check: ramped 0→1 over 0.5s.
+      grand.unmuteForEarCheck();
+      setEarCheckOn(true);
+    }
+  };
   const toggleGrandSpike = () => {
     if (grandSpikeOn) {
       const grand = getGrandSpike();
       for (const midi of grand.activeToneKeys()) grand.stopTone(midi);
       grand.setSustain(false);
       grand.muteAgain(); // never leave the speaker gate open between sessions
+      setEarCheckOn(false);
       setGrandSpikeOn(false);
       return;
     }
@@ -194,6 +207,15 @@ export default function App() {
               title="Spike: open_grand physical engine (M0)"
             >
               Grand
+            </button>
+          )}
+          {import.meta.env.DEV && grandSpikeOn && (
+            <button
+              onClick={toggleEarCheck}
+              className="controls-bar-btn"
+              title="Unmute the Grand spike output gate for a listening check"
+            >
+              🔊 Ear
             </button>
           )}
           <button
