@@ -51,8 +51,10 @@ generated tones. Keep this credit, source and change notice with the
 calibration results, including the fitted parameters."
 
 **Fakepiano's changes so far:** none to the data files — vendored verbatim
-(SHA256 in `sha256.txt`). The vendored `.mjs` sources had ESM import
-attributes (`with {type:'json'}`) stripped; no other code changes.
+(SHA256 in `sha256.txt`). Vendored code changes: ESM import attributes
+(`with {type:'json'}`) stripped; `src/instrument/piano/scale.mjs` inlines the
+three.js MathUtils formulas (lerp/smoothstep/smootherstep) it imported
+upstream — fakepiano has no three dependency.
 
 ## Concert hall data — PRESENT in lune.wasm (CC BY 4.0, Detmold)
 

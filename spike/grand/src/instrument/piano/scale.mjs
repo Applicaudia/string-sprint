@@ -1,7 +1,22 @@
 // The grand has individually scaled courses. These are
 // geometric construction dimensions in metres, not a tuning table.
 // The acoustic scale is also needed on the 2D Soundboard page.
-import { lerp, smoothstep, smootherstep } from 'three/src/math/MathUtils.js';
+// Vendored-change note: upstream imports these from three.js MathUtils; the
+// fakepiano build has no three dependency, so the identical formulas are
+// inlined here (three MathUtils.js).
+const lerp=(x,y,t)=>x+(y-x)*t;
+const smoothstep=(x,min,max)=>{
+  if(x<=min)return 0;
+  if(x>=max)return 1;
+  const t=(x-min)/(max-min);
+  return t*t*(3-2*t);
+};
+const smootherstep=(x,min,max)=>{
+  if(x<=min)return 0;
+  if(x>=max)return 1;
+  const t=(x-min)/(max-min);
+  return t*t*t*(t*(t*6-15)+10);
+};
 
 // Nominal winding gaps from the A/B method. These are estimates.
 // The string solver and visible jackets share these distances in metres.
