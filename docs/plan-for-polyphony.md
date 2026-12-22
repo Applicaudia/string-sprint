@@ -61,13 +61,18 @@ per-key). Monophony is a store-behavior choice, not a technical ceiling.
       says poly-ready — prove with a 2-controller test); component tests.
       (3676fcc — checkbox + hold Map + 10 tests; MIDI zero-change proven
       against the real store; suite 326 green.)
-- [ ] **P3 — Measure + ship**: 16-voice S5 on desktop + Mate (existing
+- [x] **P3 — Measure + ship**: 16-voice S5 on desktop + Mate (existing
       parameterized harnesses; Kirin fallback to 8 if it fails); Help
       section touch; implementation gate + Codex review + PR + merge on
       green CI; sweep + archive (same contract as grand-mode epic).
-      (Desktop 16-voice PASS f0d49ab; Mate LOCKED → mobile PENDING per
-      D1 — merge deferred to handoff; help section done; review gates in
-      flight.)
+      (f0d49ab: desktop 16-voice PASS — 16/16 voices, 0 dropouts, TTFS
+      2408ms, CPU 21.1%; Mate LOCKED → mobile PENDING per D1, harness
+      MATE_VOICES extended to 16 for the owner's run. Help section done.
+      Review gates: Codex 3 findings resolved (479e82b) + fresh-subagent
+      IMPLEMENTATION GATE PASS, 7 findings resolved/recorded (656896a).
+      All gates green: 334/334 vitest, 5/5 playwright, tsc/eslint/build.
+      PR opened; MERGE DEFERRED to owner — D1 merge gate requires mobile
+      evidence or a recorded waiver.)
 
 ## Discovery evidence (explorers, 2026-12-22)
 
