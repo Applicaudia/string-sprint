@@ -41,25 +41,12 @@ export default function App() {
   // plan forbids exposing the untested payload in production builds).
   // Disposable; M1 replaces with the real engine seam.
   const [grandSpikeOn, setGrandSpikeOn] = useState(false);
-  const [earCheckOn, setEarCheckOn] = useState(false);
-  const toggleEarCheck = () => {
-    const grand = getGrandSpike();
-    if (earCheckOn) {
-      grand.muteAgain();
-      setEarCheckOn(false);
-    } else {
-      // User-initiated listening check: ramped 0→1 over 0.5s.
-      grand.unmuteForEarCheck();
-      setEarCheckOn(true);
-    }
-  };
   const toggleGrandSpike = () => {
     if (grandSpikeOn) {
       const grand = getGrandSpike();
       for (const midi of grand.activeToneKeys()) grand.stopTone(midi);
       grand.setSustain(false);
       grand.muteAgain(); // never leave the speaker gate open between sessions
-      setEarCheckOn(false);
       setGrandSpikeOn(false);
       return;
     }
@@ -71,6 +58,10 @@ export default function App() {
         const synth = getEngine();
         for (const midi of synth.activeToneKeys()) synth.stopTone(midi);
         setGrandSpikeOn(true);
+        // Human activation = listening intent. Ramp the output gate open
+        // (0.5s fade-in). Automated verification stays silent by calling
+        // muteAgain() right after enabling — see M0 notes S4.
+        getGrandSpike().unmuteForEarCheck();
       })
       .catch((err: Error) => {
         console.error('Grand spike load failed:', err);
@@ -146,23 +137,38 @@ export default function App() {
     <div style={{ display: 'flex', flexDirection: 'column', width: '100%', height: '100%', overflow: 'hidden' }}>
       <div
         id="fakepiano-app"
-        className={sweepActive ? 'sweep-guard-active' : undefined}
+        className={
+          sweepActive ? 'sweep-guard-active' : grandSpikeOn ? 'grand-active' : undefined
+        }
         /* inert blocks Tab focus / Enter activation reaching background
            controls during a take (pointer-events alone misses keyboard).
            SweepTakeHud is a sibling of this div, so it stays interactive. */
         inert={sweepActive || undefined}
         style={{ flex: 1, minHeight: 0 }}
       >
-        {/* Tuner area (Note info left, Jog wheel center, Step buttons right) */}
+        {/* Tuner area (Note info left, Jog wheel center, Step buttons right).
+            Grand mode: no synth-only note/partial controls here — the strip
+            names the active instrument instead. */}
         <section className="tuner-area" data-testid="tuner-area">
-          <NoteSelector />
-          <CentsJogWheel />
+          {grandSpikeOn ? (
+            <div className="grand-mode-strip" data-testid="grand-mode-strip">
+              <span className="grand-mode-name">Concert Grand</span>
+              <span className="grand-mode-detail">
+                88-key acoustic model · synth-only controls hidden
+              </span>
+            </div>
+          ) : (
+            <>
+              <NoteSelector />
+              <CentsJogWheel />
+            </>
+          )}
         </section>
 
         {/* Controls bar — title, profile, volume, action buttons */}
         <section className="controls-bar" data-testid="controls-bar">
           <span className="controls-bar-title">Fake Piano</span>
-          <ProfilePicker />
+          {!grandSpikeOn && <ProfilePicker />}
           <label className="controls-bar-volume">
             <span style={{ fontSize: 11, opacity: 0.7 }}>
               Vol {Math.round(masterVolume * 100)}%
@@ -186,7 +192,7 @@ export default function App() {
             <span style={{ opacity: 0.8 }}>∞ Sustain</span>
           </label>
           <span style={{ flex: 1 }} />
-          {!isPlaying && (
+          {!isPlaying && !grandSpikeOn && (
             <button
               onClick={resetTuning}
               className="controls-bar-btn"
@@ -194,28 +200,21 @@ export default function App() {
               Reset Tuning
             </button>
           )}
-          <button
-            onClick={toggleBCurveEditor}
-            className={`controls-bar-btn${isBCurveEditorOpen ? ' active' : ''}`}
-          >
-            B Curve
-          </button>
+          {!grandSpikeOn && (
+            <button
+              onClick={toggleBCurveEditor}
+              className={`controls-bar-btn${isBCurveEditorOpen ? ' active' : ''}`}
+            >
+              B Curve
+            </button>
+          )}
           {import.meta.env.DEV && (
             <button
               onClick={toggleGrandSpike}
               className={`controls-bar-btn${grandSpikeOn ? ' active' : ''}`}
-              title="Spike: open_grand physical engine (M0)"
+              title={grandSpikeOn ? 'Exit Grand — back to the synth engine' : 'Switch to the Grand physical engine (M0 spike)'}
             >
-              Grand
-            </button>
-          )}
-          {import.meta.env.DEV && grandSpikeOn && (
-            <button
-              onClick={toggleEarCheck}
-              className={`controls-bar-btn${earCheckOn ? ' active' : ''}`}
-              title="Unmute the Grand spike output gate for a listening check"
-            >
-              {earCheckOn ? '🔊 Ear ON' : '🔇 Ear'}
+              {grandSpikeOn ? 'Grand ✓' : 'Grand'}
             </button>
           )}
           <button
@@ -229,10 +228,12 @@ export default function App() {
           </button>
         </section>
 
-        {/* Tuning sim area */}
-        <section className="tuning-sim-area" data-testid="tuning-sim-area">
-          <TuningSimPanel />
-        </section>
+        {/* Tuning sim area — M2 scope in Grand mode; hidden in the spike */}
+        {!grandSpikeOn && (
+          <section className="tuning-sim-area" data-testid="tuning-sim-area">
+            <TuningSimPanel />
+          </section>
+        )}
 
         {/* Keyboard minimap */}
         <div className="minimap-area" data-testid="minimap-area">
@@ -246,14 +247,14 @@ export default function App() {
           <VirtualKeyboard />
         </div>
 
-        {/* Bassline buttons */}
-        <BasslineControls />
+        {/* Bassline buttons — synth-only (custom tones); hidden in Grand */}
+        {!grandSpikeOn && <BasslineControls />}
 
-        {/* Sweep take controls */}
-        <SweepControls onStart={startSweep} />
+        {/* Sweep take controls — Synth-only (plan R4); hidden in Grand */}
+        {!grandSpikeOn && <SweepControls onStart={startSweep} />}
 
         {/* B Curve editor overlay */}
-        <BCurveEditor />
+        {!grandSpikeOn && <BCurveEditor />}
 
         {/* Help overlay */}
         <HelpSheet />
