@@ -1,9 +1,9 @@
-Active: M2 Phase 4 | Item: PR #11 open, CI monitor armed — merge on green (M2-8 tail)
+Active: M3 not started | Item: M2 SHIPPED (PR #11 merged, green CI). Next: iteration review → M3 Phase 0.
 Epic plan: docs/plan-for-grand-mode.md
-Branch: main (M2 design 39e711d; M1 shipped PR #10)
+Branch: main (M1 merge 017e33c, M2 merge 6599950)
 Open_grand reference clone: /tmp/open_grand (shallow, MIT)
-M2 build + gates DONE (staged, then fix round applied): grandRetune.ts (patch math + RetuneCoordinator D11 serialization + hardened validation), GrandEngine (coordinator-backed retune, connectNode owns cleanup, connect→ack order), engineRouter separate retune effect (no debounce starvation), store game-in-Grand (88-key game scope, selection clamp), NoteSelector Grand-aware (B/partials hidden, Hz labeled ET), Reset Tuning visible in Grand. Both M2 review gates FIX-FIRST → all resolved (m2-notes gate table; Codex independently verified patch math byte-exact against shipped binary).
-Gates now: 272 Vitest ✅ tsc ✅ eslint ✅ precache clean ✅. Live silent verification: +25¢ → +26.6¢, mid-swap reset honored (Codex HIGH scenario), pristine restore exact, console clean.
-Next: commit, PR, merge green. Then M3 (feature gating, velocity mapping, PWA offline decision) or iteration review per plan.
+M2 DONE 2026-12-22: cents transform live (0¢ = fitted stretch per owner decision D5; modes-patch across 5 strike layers, curve freq consistency-only), RetuneCoordinator latest-wins serialization (never drops, incl. mid-swap reset), debounced node-rebuild retune in its own effect, D10 re-strike contract, game in Grand (88-key scope, PTA hidden, reveal preserves offsets), NoteSelector Grand-aware, Reset Tuning visible in Grand. Gates: planning (FIX-FIRST→D5-D11), implementation gate + Codex CLI (FIX-FIRST→all resolved; Codex verified patch math byte-exact vs shipped binary). 272 Vitest, tsc/eslint clean, precache clean.
+Live silent evidence (m2-notes): +25¢→+26.6¢ measured, mid-swap reset honored, pristine restore exact, console clean. Mid-sustain retune impossible (D7) — held notes re-attack after dial pauses (accepted).
+M3 scope (from plan): feature gating (Synth-locked features keyed off store engine — B-curve/profile semantics on switch), velocity/touch mapping definition, PWA offline decision (runtime caching vs online-only), sustain/profile state on switch. M4: DEV-gate lift, capability probe, 48k/CPU/mobile evidence, plan sweep + archive.
 Constraint (standing): no audible speaker output during automated verification — analyser taps + gain-0 gate only.
 Blockers: none.

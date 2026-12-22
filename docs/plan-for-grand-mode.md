@@ -152,7 +152,7 @@ begins. Working files carry the detail.
       - [x] M1-11. Implementation review gate + Codex CLI review DONE
             (both FIX-FIRST, all findings resolved — see m1-notes gate
             table); PR #10 merged with green CI (merge 017e33c).
-- [ ] **M2 — Cents-offset + tuning-game compatibility in Grand mode** —
+- [x] **M2 — Cents-offset + tuning-game compatibility in Grand mode** —
       per-key cents transform (JS float patch of the lune.bin Model: the key's
       mode `f` floats across all five strike layers — pitch lives entirely in
       modes, per D9), cents jog wheel drives Grand mode; tuning game playable
@@ -242,9 +242,9 @@ begins. Working files carry the detail.
             6.4 Hz vs ~15.6 Hz bins at fftSize 2048/32kHz (gate 10); game
             round in Grand; re-strike artifact observed; zero-swap check on
             all-zero offsets.
-      - [ ] M2-8. Docs sync ✅ + implementation review gate ✅ + Codex CLI
+      - [x] M2-8. Docs sync ✅ + implementation review gate ✅ + Codex CLI
             review ✅ (both FIX-FIRST, all resolved — m2-notes gate table);
-            PR + merge on green CI pending.
+            PR #11 merged with green CI (merge 6599950).
 - [ ] **M3 — Feature gating + PWA/offline + polish** — sweeps restricted to
       Synth mode; B-curve editor + profile picker hidden in Grand mode
       (decide + record: what happens to existing profile/B settings and
