@@ -286,7 +286,7 @@ tones?: Map<number, ToneConfig>;
 *   **No `any`**: Avoid `any` unless absolutely necessary (e.g., at the Web Audio API / vendor boundary). Use `unknown` or specific types.
 *   **Strict Null Checks**: Handle `null` and `undefined` explicitly.
 *   **No Type Assertions in Logic**: Prefer type guards and type narrowing over `as Type` assertions.
-*   **No lazy loading of `.ts`/`.tsx` in production code.** Import modules with static top-level `import`/`require`, never deferred (`require()` inside a function body, `await import()` at call time). Lazy loading hides import-graph problems, breaks tree-shaking, and papers over a broken inclusion instead of fixing it. **Lazy loading IS permitted inside test code** (jest/vitest, `.test.ts`, `__tests__/`) where deferring an import keeps heavy/native modules out of the test graph — this is also the documented exception for the vendored `open_grand` `.mjs` dynamic imports in `src/vendor/grand/` (runtime payload boundary; see `docs/vibe-model/grand-mode-learnings.md`).
+*   **No lazy loading of `.ts`/`.tsx` in production code.** Import modules with static top-level `import`/`require`, never deferred (`require()` inside a function body, `await import()` at call time). Lazy loading hides import-graph problems, breaks tree-shaking, and papers over a broken inclusion instead of fixing it. **Lazy loading IS permitted inside test code** (jest/vitest, `.test.ts`, `__tests__/`) where deferring an import keeps heavy/native modules out of the test graph — this is also the documented exception for the vendored `open_grand` `.mjs` dynamic imports in `src/vendor/grand/` (runtime payload boundary; see `docs/vibe-model/archive/grand-mode-learnings.md`).
 
 ## 5. Typing External Data Sources
 

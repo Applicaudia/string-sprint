@@ -1,9 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { usePianoStore } from '@/store/pianoStore';
 import { useAudioEngine } from '@/hooks/useAudioEngine';
 import { ensureGrandLoaded, runEngineSync, scheduleGrandRetune } from '@/audio/engineRouter';
 import { startMidiInput } from '@/audio/midiInput';
-import { probeGrandCapability } from '@/audio/grandCapability';
 import VirtualKeyboard from '@/components/VirtualKeyboard';
 import KeyboardMinimap from '@/components/KeyboardMinimap';
 import BasslineControls from '@/components/BasslineControls';
@@ -21,13 +20,6 @@ import TuningSimPanel from '@/components/TuningSimPanel';
 import TuningSimResultsPanel from '@/components/TuningSimResultsPanel';
 
 export default function App() {
-  // Capability probe (M4 D16/D18) runs synchronously ONCE, before the first
-  // render, so the picker never flickers: useState initializer = commit-time
-  // one-shot.
-  useState(() => {
-    usePianoStore.getState().setGrandAvailable(probeGrandCapability());
-    return true;
-  });
   const isAudioInitialized = usePianoStore((s) => s.isAudioInitialized);
   const ptaActive = usePTAStore((s) => s.ptaActive);
   const { init } = useAudioEngine();

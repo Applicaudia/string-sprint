@@ -62,34 +62,38 @@ documented fallback, decision recorded here.
 ## Evidence log
 
 ### S5 measurements (M4-5, 2026-12-22) — ALL THRESHOLDS GO
+(CORRECTED RERUNS after the Codex M4 review — the first runs drove the
+store's MONOPHONIC playNote four times, which measures ONE voice, and took
+the CPU bracket after playback with wrong units; both harnesses now drive
+FOUR engine-level voices, assert 4 active, exclude attack warm-up, hard-fail
+on weak signal, and wrap the CPU bracket around the chord.)
 
-Harnesses: `scripts/measure-s5.mjs` (desktop, headed real Chrome channel —
-NOT the Playwright headless shell, which runs its own 32k audio path) and
-`scripts/measure-s5-mate.mjs` (Mate LYA-L29, Android Chrome 159, Android 10,
-8 cores, driven over raw page-level CDP via adb; app served through
-`adb reverse` so http://localhost = secure context on device; SILENT —
-output gate kept muted, analyser tap pre-gate).
+Harnesses: `scripts/measure-s5.mjs` (desktop, real Chrome channel — the
+Playwright chromium binary is the 32k headless shell even headed) and
+`scripts/measure-s5-mate.mjs` (Mate LYA-L29, Android Chrome 159 / Android
+10, 8 cores, raw page-level CDP via adb; app served through `adb reverse`
+so http://localhost = secure context on device; SILENT — output gate kept
+muted, analyser tap pre-gate).
 
-Desktop (Mac, real Chrome): time-to-ready **404ms** (threshold < 2500 ✅);
-4-note chord 10s dropout-free — 1/296 boundary sample (re-strike boundary,
-not a collapse; 32k and 48k runs both clean — device output rate was 32k at
-measurement time and 48k in an earlier run; engine is rate-generic, verified
-against both); main-thread CPU ≈ 0% of one core, **0 longtasks** (threshold
-< 25% ✅; DSP runs on the worklet's audio thread — headroom evidenced by the
-dropout count, per-harness note).
+Desktop (Mac, real Chrome): time-to-ready **384ms** (threshold < 2500 ✅);
+**4/4 voices active**; 10s chord **0 steady-state dropouts** (288 samples,
+warm-up excluded, weak-signal floor enforced) at the device's 32k output
+rate (48k verified in the earlier run — engine rate-generic, clean at both);
+main-thread CPU **6.9% of one core** measured ACROSS the chord window
+(threshold < 25% ✅; DSP runs on the worklet's audio thread — headroom
+evidenced by the dropout count).
 
-Mate Android Chrome: chord **dropout-free** (1/297 boundary sample) at
-48kHz ✅ (S5 mobile criterion); time-to-ready 1022ms; 5 longtasks (>50ms
-main-thread — mobile-normal, audio thread unaffected per dropouts).
+Mate Android Chrome: **4/4 voices active**; chord **0 steady-state dropouts**
+(301 samples) at **48kHz** ✅ (S5 mobile criterion); time-to-ready 1072ms;
+**0 longtasks**.
 
-Measurement-gotchas recorded (learnings candidates): (1) Playwright's
-chromium is the 32k HEADLESS SHELL even with headless:false — use
-`channel: 'chrome'`; (2) a pre-gesture `initSynth()` call caches a promise
-that never settles (Chrome doesn't settle a resume() made without user
-activation) — the Mate harness calls `engine.init()` + `store.initAudio()`
-directly; (3) CDP `awaitPromise` hangs on a race whose loser is a
-never-settling `.then` chain — use an explicit-resolve finisher; (4) bun
-stdout is block-buffered — measurement scripts log to stderr.
+Device-ops learnings recorded in grand-mode-learnings.md (M4 section):
+pre-gesture initSynth caches an un-settleable promise; CDP awaitPromise
+hangs on racing never-settling .then chains; Android Chrome exposes only
+page-level CDP sockets; Chrome's finite AudioContext pool wedges renderers
+after repeated reload+init attempts (close stale tabs, fresh tab per run);
+secure keyguard blocks CDP touch dispatch AND screen capture (black scrcpy)
+— adb `input text` DOES unlock (PIN entry accepts injected text).
 
 Gate-lift decision (D16): S5 evidence is GREEN on desktop + representative
 mobile → **GO for the production lift** (M4-2 probe-gated code already

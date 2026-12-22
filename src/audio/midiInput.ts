@@ -82,10 +82,14 @@ export function startMidiInput(): void {
       // ends, recompute the aggregate pedal from ownership.
       let prevPhase = usePianoStore.getState().sweepPhase;
       usePianoStore.subscribe((s) => {
-        if (prevPhase !== 'idle' && s.sweepPhase === 'idle') {
+        // Update prevPhase FIRST: setInfiniteSustain notifies subscribers
+        // synchronously, and a nested invocation seeing the same
+        // non-idle→idle transition would recurse forever (Codex M4 MED 7).
+        const wasTaking = prevPhase !== 'idle';
+        prevPhase = s.sweepPhase;
+        if (wasTaking && s.sweepPhase === 'idle') {
           usePianoStore.getState().setInfiniteSustain(pedalOwners.size > 0);
         }
-        prevPhase = s.sweepPhase;
       });
     })
     .catch(() => {

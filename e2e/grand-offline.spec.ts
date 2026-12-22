@@ -3,23 +3,37 @@ import { expect, test, type Page } from '@playwright/test';
 // Offline-Grand e2e (M4-4/D12): prime the runtime cache online → reload
 // offline → Grand activates from cache. Two paths:
 // 1. SETTLED first activation (SW already controls the page).
-// 2. FIRST-activation race (Codex M3 re-review MED 7): Grand activated
-//    immediately on a fresh load, before registerSW's window-load handler
-//    has registered/activated the SW — the very first payload fetch may
-//    bypass the CacheFirst routes. The cache must still end up primed
-//    enough for a later offline activation, or this spec documents the
-//    race failing (M4 decision point).
+// 2. NO-SW-WAIT variant: Grand activated immediately on a fresh load.
+//    NOTE (Codex M4 MED 5): this does NOT prove the first fetch actually
+//    raced SW control — registration may well have finished during
+//    navigation+gesture. It proves the cache ends up primed without any
+//    explicit SW wait, which is the user-visible guarantee; a
+//    deterministic race (delayed SW registration) is post-epic hardening.
+// Readiness is asserted on the select VALUE + loading label + Grand-only
+// keyboard state + absence of an error banner (Codex M4 HIGH 4 — the
+// option text alone is identical in loading/ready/error states).
 
-async function activateGrand(page: Page) {
+async function tapKey(page: Page) {
+  // Neutral first gesture (audio init) — never "Tuning Practice" (that
+  // STARTS the game; Codex M4 HIGH 3).
+  await page.locator('[data-midi="60"]').click();
+}
+
+async function enterReadyGrand(page: Page) {
   const picker = page.getByTestId('profile-picker');
   await picker.selectOption('grand');
-  await expect(picker).toContainText('Grand (Model Sim)', { timeout: 45_000 });
+  // Value stays 'grand' only while the engine is actually entered — a load
+  // failure reverts it to a synth profile (option text alone proves nothing).
+  await expect(picker).toHaveValue('grand', { timeout: 45_000 });
+  await expect(picker).not.toContainText('loading');
+  await expect(page.locator('[data-midi="9"]')).toBeDisabled();
+  await expect(page.getByText(/couldn't load|failed to load|load failed/i)).toHaveCount(0);
 }
 
 async function primeAndReloadOffline(page: Page, context: import('@playwright/test').BrowserContext) {
   await page.goto('');
-  await page.getByRole('button', { name: /Tuning Practice$/ }).click(); // gesture → synth init
-  await activateGrand(page); // prime runtime cache
+  await tapKey(page);
+  await enterReadyGrand(page); // prime runtime cache
 
   await context.setOffline(true);
   await page.reload({ waitUntil: 'load' });
@@ -27,11 +41,10 @@ async function primeAndReloadOffline(page: Page, context: import('@playwright/te
   const picker = page.getByTestId('profile-picker');
   await expect(picker).toBeVisible();
   // Fresh offline load always starts in Synth (engine choice is in-memory).
-  await expect(page.getByRole('button', { name: /Tuning Practice$/ })).toBeVisible();
+  await expect(picker).not.toHaveValue('grand');
+  await tapKey(page);
   // Re-entering Grand must work from the runtime cache.
-  await page.getByRole('button', { name: /Tuning Practice$/ }).click();
-  await activateGrand(page);
-  return picker;
+  await enterReadyGrand(page);
 }
 
 test('offline Grand after a SETTLED first activation', async ({ page }) => {
@@ -44,9 +57,6 @@ test('offline Grand after a SETTLED first activation', async ({ page }) => {
   await primeAndReloadOffline(page, page.context());
 });
 
-test('offline Grand after a FIRST-activation race (fresh context, no SW wait)', async ({ page }) => {
-  // No SW wait on purpose: Grand activates while registration is still in
-  // flight. If this spec fails offline, the D12 guarantee has a hole and
-  // M4-4 must add explicit cache priming under SW control.
+test('offline Grand without any SW wait (cache primed by an immediate activation)', async ({ page }) => {
   await primeAndReloadOffline(page, page.context());
 });
