@@ -73,14 +73,55 @@ describe('usePianoStore infinite sustain semantics', () => {
     usePianoStore.getState().setInfiniteSustain(false);
   });
 
-  it('removes notes started with infinite sustain when mode is disabled', () => {
+  it('keeps physically-held notes sounding when the pedal lifts; releaseNote then removes them', () => {
     usePianoStore.getState().setInfiniteSustain(true);
-    usePianoStore.getState().playNote(69);
+    usePianoStore.getState().playNote(69, undefined, { physical: true });
     expect(usePianoStore.getState().activeTones.has(69)).toBe(true);
+
+    // Codex M3 fix: the key is still physically held — lifting the pedal must
+    // NOT cut it (real piano: damper only falls when the key is released).
+    usePianoStore.getState().setInfiniteSustain(false);
+    expect(usePianoStore.getState().activeTones.has(69)).toBe(true);
+    expect(usePianoStore.getState().infiniteSustain).toBe(false);
+
+    usePianoStore.getState().releaseNote(69);
+    expect(usePianoStore.getState().activeTones.has(69)).toBe(false);
+  });
+
+  it('defers a key released while the pedal is down; pedal lift releases it', () => {
+    usePianoStore.getState().setInfiniteSustain(true);
+    usePianoStore.getState().playNote(69, undefined, { physical: true });
+    usePianoStore.getState().releaseNote(69);
+    // Pedal down: the release is deferred, the tone keeps sounding.
+    expect(usePianoStore.getState().activeTones.has(69)).toBe(true);
+    expect(usePianoStore.getState().pedalDeferred.has(69)).toBe(true);
 
     usePianoStore.getState().setInfiniteSustain(false);
     expect(usePianoStore.getState().activeTones.has(69)).toBe(false);
-    expect(usePianoStore.getState().infiniteSustain).toBe(false);
+    expect(usePianoStore.getState().pedalDeferred.size).toBe(0);
+  });
+
+  it('re-striking a deferred key while the pedal is down clears its stale deferral (Codex HIGH 2)', () => {
+    usePianoStore.getState().setInfiniteSustain(true);
+    usePianoStore.getState().playNote(69, undefined, { physical: true });
+    usePianoStore.getState().releaseNote(69); // deferred
+    // Re-strike, keep holding — must not inherit the previous press's deferral.
+    usePianoStore.getState().playNote(69, 90, { physical: true });
+    expect(usePianoStore.getState().pedalDeferred.has(69)).toBe(false);
+    expect(usePianoStore.getState().heldKeys.has(69)).toBe(true);
+
+    usePianoStore.getState().setInfiniteSustain(false); // pedal up
+    expect(usePianoStore.getState().activeTones.has(69)).toBe(true); // still held
+  });
+
+  it('programmatic playNote never acquires held-key ownership (jog-wheel drone regression, Codex HIGH 3)', () => {
+    usePianoStore.getState().setInfiniteSustain(true);
+    usePianoStore.getState().playNote(69); // no { physical: true } — jog-wheel style retrigger
+    expect(usePianoStore.getState().heldKeys.has(69)).toBe(false);
+
+    usePianoStore.getState().setInfiniteSustain(false); // pedal/checkbox off
+    // The programmatic tone is released with the pedal — no infinite drone.
+    expect(usePianoStore.getState().activeTones.has(69)).toBe(false);
   });
 
   it('preserves actively decaying notes started with normal decay when toggling sustain mode', () => {

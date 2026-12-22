@@ -33,6 +33,8 @@ export default [
         ...globals.browser,
         ...globals.es2021,
         React: 'readonly',
+        // Injected at build time via vite `define` (cache-busting asset revision).
+        __GRAND_ASSET_REVISION__: 'readonly',
       },
     },
     plugins: {
@@ -51,6 +53,16 @@ export default [
       'react/react-in-jsx-scope': 'off',
       'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
       '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_' }],
+      'no-console': 'off',
+    },
+  },
+  {
+    // Build/CI scripts run in Node.
+    files: ['scripts/**/*.mjs', 'scripts/**/*.js'],
+    languageOptions: {
+      globals: { ...globals.node },
+    },
+    rules: {
       'no-console': 'off',
     },
   },

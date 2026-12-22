@@ -22,14 +22,25 @@ vi.mock('@/audio/audioEngine', () => {
       return Promise.resolve();
     }
 
-    playTone(midi: number, _config: unknown, _sustain: boolean): void {
+    playTone(midi: number, config: unknown, sustain: boolean, velocity?: number): void {
       this.calls.push(`play:${midi}`);
+      this.calls.push(`vel:${velocity ?? 64}`);
+      this.calls.push(`playsus:${sustain ? 1 : 0}`); // Codex 8: the tone's OWN sustain arg, distinct from engine-wide setSustain
+      const strike = (config as { strike?: number } | null)?.strike;
+      if (strike !== undefined) this.strikeIds.set(midi, strike);
       this.active.add(midi);
+    }
+
+    strikeIds = new Map<number, number>();
+
+    toneStrikeId(midi: number): number | undefined {
+      return this.active.has(midi) ? this.strikeIds.get(midi) : undefined;
     }
 
     stopTone(midi: number): void {
       this.calls.push(`stop:${midi}`);
       this.active.delete(midi);
+      this.strikeIds.delete(midi);
     }
 
     setSustain(on: boolean): void {
@@ -85,14 +96,25 @@ vi.mock('@/audio/grandEngine', () => {
       else this.deferred.resolve();
     }
 
-    playTone(midi: number, _config: unknown, _sustain: boolean): void {
+    playTone(midi: number, config: unknown, sustain: boolean, velocity?: number): void {
       this.calls.push(`play:${midi}`);
+      this.calls.push(`vel:${velocity ?? 64}`);
+      this.calls.push(`playsus:${sustain ? 1 : 0}`);
+      const strike = (config as { strike?: number } | null)?.strike;
+      if (strike !== undefined) this.strikeIds.set(midi, strike);
       this.active.add(midi);
+    }
+
+    strikeIds = new Map<number, number>();
+
+    toneStrikeId(midi: number): number | undefined {
+      return this.active.has(midi) ? this.strikeIds.get(midi) : undefined;
     }
 
     stopTone(midi: number): void {
       this.calls.push(`stop:${midi}`);
       this.active.delete(midi);
+      this.strikeIds.delete(midi);
     }
 
     setSustain(on: boolean): void {
@@ -289,6 +311,88 @@ describe('engine handoff (re-strike)', () => {
     const calls = f.last()!.calls;
     expect(calls).toContain('volume:0.8');
     expect(calls).toContain('sustain:true');
+  });
+
+  it('routes strike velocity from the tone config to the engine (M3 D13)', async () => {
+    await enterReadyGrand(f);
+    // playNote with velocity lands in the tone config and reaches playTone.
+    f.store.getState().playNote(60, 100);
+    f.runEngineSync();
+    const calls = f.last()!.calls;
+    expect(calls).toContain('play:60');
+    expect(calls).toContain('vel:100');
+    // Default velocity (keyboard clicks without Y-position sources etc.).
+    f.store.getState().playNote(62);
+    f.runEngineSync();
+    expect(f.last()!.calls).toContain('vel:64');
+  });
+});
+
+describe('engine-switch sustain matrix (M3 D15)', () => {
+  let f: Fixture;
+  beforeEach(async () => {
+    f = await fresh();
+  });
+
+  it('Grand pedal-down + switch to Synth: held tone re-strikes with sustain TRUE (documented sharp edge — Synth has no pedal-up message)', async () => {
+    await f.initSynth();
+    await enterReadyGrand(f);
+    f.store.getState().setInfiniteSustain(true); // pedal down
+    f.store.getState().playNote(60);
+    f.runEngineSync();
+
+    f.store.getState().setEngine('synth');
+    f.runEngineSync();
+    expect(f.last()!.calls).toContain('stop:60'); // outgoing: Grand stops the tone
+    const synthCalls = f.lastSynth()!.calls;
+    expect(synthCalls).toContain('play:60'); // incoming: re-strike
+    expect(synthCalls).toContain('playsus:1'); // Codex 8: the re-struck tone itself sustains
+    expect(synthCalls).toContain('sustain:true'); // tone sustains until stopNote
+  });
+
+  it('Synth ∞ Sustain + switch to Grand: engine gets pedal DOWN (setSustain true)', async () => {
+    await f.initSynth();
+    f.store.getState().setInfiniteSustain(true);
+    f.store.getState().playNote(60);
+    f.runEngineSync();
+
+    await enterReadyGrand(f);
+    const calls = f.last()!.calls;
+    expect(calls).toContain('play:60');
+    expect(calls).toContain('sustain:true'); // pedal pushed on the Grand engine
+  });
+
+  it('pedal off + held tone: both directions re-strike with sustain FALSE (damper applies on release)', async () => {
+    await f.initSynth();
+    await enterReadyGrand(f);
+    f.store.getState().playNote(60);
+    f.runEngineSync();
+    expect(f.last()!.calls).toContain('sustain:false');
+
+    f.store.getState().setEngine('synth');
+    f.runEngineSync();
+    const synthCalls = f.lastSynth()!.calls;
+    expect(synthCalls).toContain('play:60');
+    expect(synthCalls).toContain('playsus:0'); // the re-struck tone carries damper-on-release
+    expect(synthCalls).toContain('sustain:false');
+  });
+
+  it('re-strikes a held tone when its strike identity changes (new playNote on same key)', async () => {
+    await enterReadyGrand(f);
+    f.store.getState().playNote(60, 100);
+    f.runEngineSync();
+    const eng = f.last()! as FakeGrand & { calls: string[] };
+    const playsBefore = eng.calls.filter((c) => c === 'play:60').length;
+
+    // Same key struck again while the tone is still active: new strike id →
+    // the router must stop + replay (identity change), not no-op.
+    f.store.getState().playNote(60, 40);
+    f.runEngineSync();
+    const playsAfter = eng.calls.filter((c) => c === 'play:60').length;
+    const stops = eng.calls.filter((c) => c === 'stop:60').length;
+    expect(playsAfter).toBe(playsBefore + 1);
+    expect(stops).toBeGreaterThanOrEqual(1);
+    expect(eng.calls).toContain('vel:40'); // new velocity reached the engine
   });
 });
 

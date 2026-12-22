@@ -76,6 +76,13 @@ export interface ToneConfig {
   sustainDuration: number;
   infiniteSustain?: boolean;
   manualPartials?: Array<{ freq: number; amp: number }>;
+  /** Strike velocity 1..127 (MIDI convention). Synth ignores it; the Grand
+   *  engine maps it to a calibrated hammer speed (blows table). */
+  velocity?: number;
+  /** Monotonic strike identity. The router re-triggers when it changes even
+   *  if the note is already sounding (e.g. pedal swallows a release and a
+   *  harder re-strike arrives). */
+  strike?: number;
 }
 
 // ---------------------------------------------------------------------------

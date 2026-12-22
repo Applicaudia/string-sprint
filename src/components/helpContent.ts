@@ -10,6 +10,7 @@ export const HELP_SECTION_IDS = [
   'cents',
   'partials',
   'profiles',
+  'midi-input',
   'credits',
 ] as const;
 
@@ -106,6 +107,15 @@ export const HELP_SECTIONS: HelpSection[] = [
     body: [
       'A Profile is a complete B curve for a particular kind of piano. Fake Piano ships 8 presets copied from real pianos, from a large Concert Grand (low inharmonicity) to a small Spinet (high inharmonicity).',
       'Changing the profile regenerates all 100 keys’ B values, so the tone and the calibration truth change together. Use the same profile on both devices when testing Strobopro.',
+    ],
+  },
+  {
+    id: 'midi-input',
+    title: 'MIDI Input & Velocity',
+    body: [
+      'If your browser supports Web MIDI (Chrome, Edge, Opera), you can play Fake Piano from a MIDI controller: after your first interaction on the page (a click or key press), the browser may ask permission to use MIDI — allow it, connect your controller and play. Notes on any channel drive the keyboard; a sustain pedal (CC64) works like the ∞ Sustain checkbox. Browsers without Web MIDI (e.g. Firefox/Safari) simply stay keyboard-driven.',
+      'MIDI note-on velocity maps to a calibrated hammer speed on the Grand (Model Sim) engine: soft presses play quieter, hard presses louder, exactly like a real action. On the virtual on-screen keys, pressing deeper on a key strikes harder. The Synth engine has no velocity concept — its tone is analytically fixed.',
+      'Offline: in builds where Grand (Model Sim) mode is available, its engine assets are cached after your first use and Grand keeps working without a network. Reloading the page offline always starts in the default Synth engine (your engine choice is not persisted); re-entering Grand works from the cache. Cached entries refresh automatically when the engine is updated; browsers may evict them under storage pressure (iOS Safari purges unused site data after about a week), in which case Grand simply re-downloads next time you are online.',
     ],
   },
   {

@@ -245,20 +245,102 @@ begins. Working files carry the detail.
       - [x] M2-8. Docs sync ✅ + implementation review gate ✅ + Codex CLI
             review ✅ (both FIX-FIRST, all resolved — m2-notes gate table);
             PR #11 merged with green CI (merge 6599950).
-- [ ] **M3 — Feature gating + PWA/offline + polish** — sweeps restricted to
-      Synth mode; B-curve editor + profile picker hidden in Grand mode
-      (decide + record: what happens to existing profile/B settings and
-      infinite sustain on mode switch); velocity/touch mapping defined here
-      with acceptance criteria or explicitly deferred. **PWA behavior
-      (premise: `vite.config.ts:13` precache glob excludes
-      `.wasm/.bin/.json`):** decide + record whether Grand must work offline
-      after first activation; if yes, add runtime caching for Grand assets
-      (versioned, update-safe) and test fresh install / first opt-in /
-      offline reload / app update; if no, document Grand as online-only.
-      Attribution verified shipped (moved to S1/M1; this milestone re-checks).
+- [ ] **M3 — Feature gating + MIDI/velocity input + PWA offline** —
+      remaining gating keyed off store engine; velocity input arrives
+      (owner decision): **Web MIDI velocity (primary) + pointer Y-position
+      fallback**; offline Grand via runtime caching (owner decision: yes).
+      Sweeps restricted to Synth mode: SHIPPED in M1 (useSweepPlayer triple
+      guard) — M3 is verify-only there. B-curve editor hidden since M0/M1;
+      profile picker deliberately VISIBLE in Grand (it doubles as the engine
+      selector; profile pick exits Grand atomically — M1 behavior, kept as
+      defense in depth even with picker gating added).
+      Attribution shipped in M1 (public/grand/NOTICE.md + Help credits) —
+      M3 re-checks only.
+
+      ### M3 checklist (expanded at milestone start 2026-12-22)
+
+      Design decisions:
+      - [x] D12. **Offline Grand = YES** (owner): Workbox runtime cache
+            (CacheFirst, `grand-assets`) for Grand-owned output. Hashed
+            vendor chunks are inherently version-safe; the unversioned
+            binaries (lune.bin/lune.wasm/mechanism.wasm/grand-worklet
+            bundle) are upstream-frozen artifacts — `validateBranchTable`
+            stays the drift backstop and a 30-day expiration lets app
+            updates propagate. NOTE (recorded risk): offline reload always
+            lands in Synth because `engine` is in-memory (D2) — if store
+            persistence is ever added, revisit. iOS purges cache storage
+            after ~7 days unused — document, don't fight.
+      - [x] D13. **Velocity = Web MIDI note-on velocity (primary) + pointer
+            Y-position on the virtual key (fallback)** (owner: "can we
+            drive fakepiano with midi or mcp? we can also do y pos").
+            Grand-only mapping (Synth has no velocity concept — engine
+            asymmetry documented on PianoEngine). HIT value = hammer speed
+            from the calibrated blows table — PREMISE TO VERIFY: blows is
+            indexed by MIDI velocity (verify vendored lune.mjs velocity()
+            semantics before acceptance criteria; cite grandRetune constants
+            + m2-notes byte map, never S6 prose). A velocity change is just
+            a different HIT value — NO node swap/retune involved. CORRECTED
+            during M3 premise verification (m3-notes): velocity dependence
+            is CONTINUOUS inside `strikeNote` (core.c:926-983 — touch
+            compression, body-layer crossfade, shading); strike layers are
+            NOT discretely selected by velocity. Acceptance tests still
+            assert pitch stability ACROSS velocities (D9 union patch covers
+            all layers).
+      - [x] D14. Gating hygiene (iteration review, amended during M3
+            implementation-gate round): gating lives at the STORE level
+            (guards inside `playCustomTone`/`playNote`, not a UI selector) —
+            `playCustomTone` refuses ALL custom tones in Grand (they would
+            render at fitted pitch with config ignored); `playNote` guards
+            the Grand pitch range (A0..C8) as the non-UI backstop. This
+            replaced the "one store selector" idea: guards at the mutation
+            point beat a selector every caller must remember.
+      - [x] D15. Switch-state matrix documented + tested:
+            {∞ Sustain on/off} × {switch direction} × {held note} — known
+            sharp edge: Grand pedal-down + switch to Synth re-strikes the
+            tone with infiniteSustain true (Synth has no pedal-up message;
+            pedal-up = store stopNote). Grand tone-expiry gap (decayed
+            tones still 'active') interacts — re-pointed to TD-UI-010.
+
+      Build:
+      - [x] M3-1. Plan hygiene (iteration review): tick S5/S7 with GO
+            record; refresh R1-R8 Impl markers; fix stale vite.config line
+            ref; re-point tone-expiry; mark M3 sweeps verify-only. Tech-debt
+            entries TD-UI-010..050 (+060 only if velocity deferred — it is
+            NOT, owner chose implement). Learnings promotion: durable
+            invariants → fakepiano CLAUDE.md (memory MCP server down this
+            session; JSONL entity already carries epic status).
+      - [x] M3-2. Gating selector + playCustomTone guard + tests naming
+            each gated feature.
+      - [x] M3-3. Velocity: verify blows-vs-velocity semantics in vendored
+            lune.mjs; velocity param through store/playNote → engineRouter →
+            GrandEngine.playTone (blows[velocity]); Web MIDI input module
+            (requestMIDIAccess, noteOn/off → play/stop with velocity, hot
+            -plug tolerant, no MIDI = feature silently absent); pointer
+            Y-position velocity in VirtualKeyboard; Synth ignores velocity
+            (contract note + test).
+      - [x] M3-4. PWA offline (D12): workbox runtime CacheFirst routes
+            (grand-assets + grand-vendor, 30-day expiration) verified present
+            in the generated sw.js; build-time precache assertion landed in
+            `npm run build` (retires TD-UI-050's manual check). End-to-end
+            offline-Grand browser test DEFERRED to M4: the production build
+            hides the Grand entry (D4 DEV gate) so the cache-first path is
+            unreachable in a prod-like build until the gate lifts.
+      - [x] M3-5. Switch-state matrix tests (D15) at store/router level.
+      - [x] M3-6. Docs: Help (MIDI input usage + offline behavior + velocity
+            semantics), learnings/handoff sync.
+      - [ ] M3-7. Implementation review gate + Codex CLI review + PR +
+            merge on green CI (gates pending; PR after).
 - [ ] **M4 — Verification + wrap** — Vitest unit coverage of parameter
       transform + engine seam; Playwright e2e (mode toggle, game round in both
       modes); CPU/polyphony measurement on desktop + one mobile browser; docs
+      + **offline-Grand e2e** (prime cache → offline reload → Grand
+      activation from runtime cache; unreachable before the M4 DEV-gate
+      lift — see M3-4; MUST include the FIRST-activation-under-SW-control
+      case: registerSW registers on window load, so the very first Grand
+      fetch can race SW control and bypass the runtime CacheFirst routes —
+      Codex M3 re-review MED 7); extract `disconnectInput` from the
+      startMidiInput closure as a testable pure function + test two-pedal
+      and mid-take-disconnect cases (implementation-gate follow-up);
       updated; plan sweep + archive.
 
 ## M0 spike checklist (expand now — spike starts immediately)
@@ -297,7 +379,7 @@ or promoted consciously).
 - [x] S4. Verify in browser (desktop): note plays and decays plausibly;
       polyphony sanity (hold 4+ keys); sustain/pedal behavior acceptable or
       noted.
-- [ ] S5. Measure + record in M0 notes  (timing+payload+RMS done; CPU instrument + 48k + mobile open) (device, browser, sample rate,
+- [x] S5. Measure + record in M0 notes  (timing+payload+RMS done; CPU instrument + 48k + mobile moved to M1-9 → M4) (device, browser, sample rate,
       procedure, result): main-thread CPU during single note and chord,
       AudioWorklet headroom, time-to-first-sound after toggle (payload
       decode), payload total bytes over network, decoded memory cost. **GO/NO-GO
@@ -315,27 +397,34 @@ or promoted consciously).
       strikes?). Real-time retuning of sounding notes is a GO criterion for
       M2; if only new strikes pick up new params, record as constraint and
       let M2 design around it (re-strike or mute/restrike on jog).
-- [ ] S7. Spike review gate: fresh review subagent reads spike diff + M0
+- [x] S7. Spike review gate: fresh review subagent reads spike diff + M0
       notes, verdict recorded. Then decide: GO / NO-GO for M1 against S5
       thresholds, decision + evidence recorded in plan and handoff.
+      **GO recorded 2026-12-22** (m0-notes S5/S7 + M0 wrap; spike shipped via
+      PR #9 and user ear check passed on LAN HTTPS).
 
 ## Requirements (coarse; expanded per-milestone in Phase 2)
 
 - R1. Default experience unchanged: Synth mode is default; Grand mode is
-  explicit opt-in. (Impl ❌)
+  explicit opt-in. (Impl ✅ — DEV gate until M4's lift; R7 probe also M4)
 - R2. Grand mode plays notes through open_grand physical engine with realistic
-  decay/unison behavior. (Impl ❌)
+  decay/unison behavior. (Impl ✅ M1)
 - R3. Tuning game fully playable in Grand mode, cents jog shifting engine
-  pitch. (Impl ❌)
-- R4. Tuner test sweeps remain Synth-only, analytically clean. (Impl ❌)
+  pitch. (Impl ✅ M2 — offsets drive the Grand engine's cents transform)
+- R4. Tuner test sweeps remain Synth-only, analytically clean. (Impl ✅ M1 —
+  sweep player triple-guard + controls hidden)
 - R5. B-curve editor and piano-profile picker are Synth-mode features; hidden
-  or clearly disabled in Grand mode. (Impl ❌)
+  or clearly disabled in Grand mode. (Impl ✅ M3 — B-curve/PTA/partials
+  hidden; profile picker intentionally visible as engine selector)
 - R6. CC BY attribution notice ships with the fitted data, visible in an
-  appropriate place (About/help). (Impl ❌)
+  appropriate place (About/help). (Impl ✅ M1 — Help credits +
+  public/grand/NOTICE.md)
 - R7. Browsers without wasm SIMD do not see a broken Grand mode (capability
-  gate). (Impl ❌)
+  gate). (Impl → M4 — capability probe cut in M1 ponytail; DEV gate guards
+  meanwhile)
 - R8. Grand payload is lazy-loaded only when Grand mode is first enabled.
-  (Impl ❌)
+  (Impl ✅ M1 — runtime fetch on first activation; precache clean,
+  synth session downloads 0 grand bytes)
 
 ## Guardrails
 

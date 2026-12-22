@@ -7,6 +7,7 @@ interface ActiveTone {
   partialGains: GainNode[];
   envelopeGain: GainNode;
   cleanupTimeout: ReturnType<typeof setTimeout> | null;
+  strike?: number;
 }
 
 export class AudioEngine {
@@ -60,7 +61,7 @@ export class AudioEngine {
     this.masterGain = gain;
   }
 
-  playTone(midiNote: number, config: ToneConfig, infiniteSustain: boolean): void {
+  playTone(midiNote: number, config: ToneConfig, infiniteSustain: boolean, _velocity?: number): void {
     if (!this.ctx || !this.masterGain) {
       return;
     }
@@ -156,7 +157,11 @@ export class AudioEngine {
       cleanupTimeout = timeoutId;
     }
 
-    this.tones.set(midiNote, { oscillators, partialGains, envelopeGain, cleanupTimeout });
+    this.tones.set(midiNote, { oscillators, partialGains, envelopeGain, cleanupTimeout, strike: config.strike });
+  }
+
+  toneStrikeId(midiNote: number): number | undefined {
+    return this.tones.get(midiNote)?.strike;
   }
 
   stopTone(midiNote: number): void {

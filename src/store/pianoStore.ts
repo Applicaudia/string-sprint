@@ -20,6 +20,7 @@ import {
   MIDI_C8,
 } from '@/types';
 import { PIANO_B_PROFILES } from '@/bCoefficients/profiles';
+import { clampVelocity, DEFAULT_VELOCITY } from '@/audio/velocity';
 import type { HelpSectionId } from '@/components/helpContent';
 import { generateProfile, DEFAULT_RIGAUD_PARAMS } from '@/bCoefficients/rigaud';
 import { generateKeys, midiToFreq, keyIndexOf } from '@/model/pianoNotes';
@@ -68,6 +69,12 @@ interface PianoState {
 
   // Envelope mode
   infiniteSustain: boolean;
+  /** Keys physically held down (pointer or MIDI note-on, pedal not yet
+   *  considered). Sustain-pedal semantics live in releaseNote. */
+  heldKeys: Set<number>;
+  /** Notes released while the sustain pedal (∞ Sustain) was down — kept
+   *  sounding until the pedal lifts (released by setInfiniteSustain(false)). */
+  pedalDeferred: Set<number>;
 
   // Tuning simulation — game phase
   tuningSimPhase: TuningSimPhase;
@@ -121,6 +128,8 @@ const DEFAULT_PIANO_STATE: PianoState = {
   selectedKeyId: null,
   activeTones: new Map(),
   infiniteSustain: false,
+  heldKeys: new Set(),
+  pedalDeferred: new Set(),
   tuningSimPhase: 'idle',
   tuningSimStretch: DEFAULT_STRETCH_STRATEGY,
   tuningSimTargets: new Array(NUM_KEYS).fill(0),
@@ -157,8 +166,11 @@ interface PianoActions {
   grandLoadFailed: (message: string) => void;
   setProfile: (name: PianoProfileName) => void;
   selectKey: (midi: number | null) => void;
-  playNote: (midi: number) => void;
+  playNote: (midi: number, velocity?: number, opts?: { physical?: boolean }) => void;
   playCustomTone: (midi: number, config: ToneConfig) => void;
+  /** Physical key release (pointer up, MIDI note-off): with the sustain
+   *  pedal down the note is DEFERRED (keeps sounding) instead of stopped. */
+  releaseNote: (midi: number) => void;
   stopNote: (midi: number) => void;
   stopAll: () => void;
   setCentsOffset: (midi: number, cents: number) => void;
@@ -200,6 +212,18 @@ type PianoStore = PianoState & PianoActions;
 export function isOffsetEditingLocked(s: PianoState): boolean {
   return s.sweepPhase !== 'idle' || s.tuningSimPhase !== 'idle';
 }
+
+// ---------------------------------------------------------------------------
+// Helper: regenerate keys preserving centsOffsets
+// ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// Strike identity: every playNote/playCustomTone bumps a module-level
+// sequence so the router can re-trigger an already-sounding note when a new
+// strike arrives (e.g. pedal swallowed the release, harder re-strike lands).
+// ---------------------------------------------------------------------------
+
+let strikeSeq = 0;
 
 // ---------------------------------------------------------------------------
 // Helper: regenerate keys preserving centsOffsets
@@ -321,15 +345,19 @@ export const usePianoStore = create<PianoStore>()((set, get) => ({
     set({ selectedKeyId: midi });
   },
 
-  playNote: (midi: number) => {
+  playNote: (
+    midi: number,
+    velocity = DEFAULT_VELOCITY,
+    { physical = false }: { physical?: boolean } = {},
+  ) => {
     const { keys, numPartials, sustainDuration, referenceFreq, infiniteSustain, engine } = get();
     const keyIndex = keyIndexOf(midi);
     const key = keys[keyIndex];
     if (!key) return;
-    // Grand mode exposes 88 keys: sub-A0 keys are dead (M1 design D3). The
-    // store guard keeps the UI honest — engine-side ignore alone would leave
-    // a highlighted dead key.
-    if (engine === 'grand' && midi < MIDI_A0) return;
+    // Grand mode exposes 88 keys: sub-A0 keys are dead (M1 design D3) and
+    // notes above C8 have no string either — both would be phantom tones
+    // (in the store, silent in the engine).
+    if (engine === 'grand' && (midi < MIDI_A0 || midi > MIDI_C8)) return;
 
     const tone: ToneConfig = {
       frequency: midiToFreq(midi, referenceFreq),
@@ -338,27 +366,71 @@ export const usePianoStore = create<PianoStore>()((set, get) => ({
       numPartials,
       sustainDuration,
       infiniteSustain: Boolean(infiniteSustain),
+      velocity: clampVelocity(velocity),
+      strike: ++strikeSeq,
     };
 
-    // Monophonic: stop any existing tone, play only the new one
-    set({ activeTones: new Map([[midi, tone]]) });
+    // Monophonic: stop any existing tone, play only the new one. Held-keys
+    // bookkeeping: a new strike supersedes any previous press of this key —
+    // ONLY a physical press acquires held-key ownership (a programmatic
+    // retrigger — jog wheel, basslines — must never become an un-stoppable
+    // "held" tone under ∞ Sustain; Codex re-review HIGH 3). A new strike
+    // also clears any stale deferred-release entry for the key (Codex
+    // re-review HIGH 2: re-strike while the pedal is down must not inherit
+    // the previous press's pending release, or lifting the pedal would cut
+    // the physically-held re-strike).
+    const heldKeys = new Set(get().heldKeys);
+    if (physical) heldKeys.add(midi);
+    const pedalDeferred = new Set(get().pedalDeferred);
+    pedalDeferred.delete(midi);
+    set({ activeTones: new Map([[midi, tone]]), heldKeys, pedalDeferred });
+  },
+
+  releaseNote: (midi: number) => {
+    const { heldKeys, pedalDeferred, infiniteSustain } = get();
+    if (!heldKeys.has(midi) && !pedalDeferred.has(midi) && !get().activeTones.has(midi)) return;
+    const nextHeld = new Set(heldKeys);
+    nextHeld.delete(midi);
+    if (infiniteSustain) {
+      // Pedal down: the note keeps sounding; its release is deferred until
+      // the pedal lifts (setInfiniteSustain(false)).
+      const nextDeferred = new Set(pedalDeferred);
+      nextDeferred.add(midi);
+      set({ heldKeys: nextHeld, pedalDeferred: nextDeferred });
+    } else {
+      const nextDeferred = new Set(pedalDeferred);
+      nextDeferred.delete(midi);
+      const nextTones = new Map(get().activeTones);
+      nextTones.delete(midi);
+      set({ heldKeys: nextHeld, pedalDeferred: nextDeferred, activeTones: nextTones });
+    }
   },
 
   playCustomTone: (midi: number, config: ToneConfig) => {
+    // Synth-only: basslines/Crazy Strobe produce analytically exact custom
+    // partial tones the physical Grand engine cannot render (it ignores the
+    // config and strikes its fitted pitch). The UI hides those controls in
+    // Grand — this store guard covers any other caller (gating lives in
+    // state mutations, not just visibility).
+    if (get().engine === 'grand') return;
     // Monophonic: stop any existing tone, play only the new one
-    set({ activeTones: new Map([[midi, config]]) });
+    set({ activeTones: new Map([[midi, { ...config, strike: ++strikeSeq }]]) });
   },
 
   stopNote: (midi: number) => {
-    const { activeTones } = get();
-    if (!activeTones.has(midi)) return;
+    const { activeTones, heldKeys, pedalDeferred } = get();
+    if (!activeTones.has(midi) && !heldKeys.has(midi) && !pedalDeferred.has(midi)) return;
     const nextTones = new Map(activeTones);
     nextTones.delete(midi);
-    set({ activeTones: nextTones });
+    const nextHeld = new Set(heldKeys);
+    nextHeld.delete(midi);
+    const nextDeferred = new Set(pedalDeferred);
+    nextDeferred.delete(midi);
+    set({ activeTones: nextTones, heldKeys: nextHeld, pedalDeferred: nextDeferred });
   },
 
   stopAll: () => {
-    set({ activeTones: new Map() });
+    set({ activeTones: new Map(), heldKeys: new Set(), pedalDeferred: new Set() });
   },
 
   setCentsOffset: (midi: number, cents: number) => {
@@ -380,17 +452,25 @@ export const usePianoStore = create<PianoStore>()((set, get) => ({
 
   setInfiniteSustain: (value: boolean) => {
     if (!value) {
-      const { activeTones } = get();
+      // Pedal up (or checkbox off): release the deferred notes AND the
+      // legacy checkbox-sustained tones — but NOT physically held keys
+      // (they keep sounding until their own release).
+      const { activeTones, pedalDeferred, heldKeys } = get();
       const nextTones = new Map(activeTones);
-      let changed = false;
+      let changed = pedalDeferred.size > 0;
+      for (const midi of pedalDeferred) {
+        if (heldKeys.has(midi)) continue; // re-struck while deferred — it is held again
+        nextTones.delete(midi);
+      }
       for (const [midi, config] of activeTones) {
-        if (config.infiniteSustain === true && !config.manualPartials) {
+        if (config.infiniteSustain === true && !config.manualPartials && !heldKeys.has(midi)) {
           nextTones.delete(midi);
           changed = true;
         }
       }
       set({
         infiniteSustain: value,
+        pedalDeferred: new Set(),
         ...(changed ? { activeTones: nextTones } : {}),
       });
     } else {

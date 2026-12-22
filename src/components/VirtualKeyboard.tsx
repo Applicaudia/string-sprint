@@ -17,6 +17,13 @@ export default function VirtualKeyboard() {
   const rafRef = useRef<number | null>(null);
   const dwellTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pointerDownRef = useRef(false);
+  // Notes currently held by THIS component's input, released by the global
+  // pointerup/pointercancel/blur reset so a cancelled or blurred press can
+  // never leave a key physically held forever (Codex re-review MED 8, delta
+  // review: per-pointer map survives multi-touch; keyboardHeldRef covers a
+  // lost Enter/Space keyup on focus loss).
+  const pressedByPointerRef = useRef(new Map<number, number>());
+  const keyboardHeldRef = useRef<number | null>(null);
   const lastClientXRef = useRef<number | null>(null);
   const [containerHeight, setContainerHeight] = useState(160);
 
@@ -39,12 +46,11 @@ export default function VirtualKeyboard() {
   const activeTones = usePianoStore((s) => s.activeTones);
   const selectedKeyId = usePianoStore((s) => s.selectedKeyId);
   const playNote = usePianoStore((s) => s.playNote);
-  const stopNote = usePianoStore((s) => s.stopNote);
+  const releaseNote = usePianoStore((s) => s.releaseNote);
   const selectKey = usePianoStore((s) => s.selectKey);
   const tuningSimPhase = usePianoStore((s) => s.tuningSimPhase);
   const tuningSimCompleted = usePianoStore((s) => s.tuningSimCompleted);
   const tuningSimTargetMidi = usePianoStore((s) => s.tuningSimTargetMidi);
-  const infiniteSustain = usePianoStore((s) => s.infiniteSustain);
   const grandActive = usePianoStore((s) => s.engine === 'grand');
 
   const isPlaying = tuningSimPhase === 'playing';
@@ -144,8 +150,26 @@ export default function VirtualKeyboard() {
 
   // Reset press state + cancel pan on pointer release anywhere / cancel / blur.
   useEffect(() => {
-    const reset = () => {
+    const reset = (e: Event) => {
       pointerDownRef.current = false;
+      const release = usePianoStore.getState().releaseNote;
+      if (e.type === 'pointerup' || e.type === 'pointercancel') {
+        // One finger's release must not cut another's held key.
+        const pid = (e as PointerEvent).pointerId;
+        const midi = pressedByPointerRef.current.get(pid);
+        if (midi !== undefined) {
+          pressedByPointerRef.current.delete(pid);
+          release(midi);
+        }
+      } else {
+        // blur (or a non-pointer reset): release everything we hold.
+        for (const midi of pressedByPointerRef.current.values()) release(midi);
+        pressedByPointerRef.current.clear();
+        if (keyboardHeldRef.current !== null) {
+          release(keyboardHeldRef.current);
+          keyboardHeldRef.current = null;
+        }
+      }
     };
     window.addEventListener('pointerup', reset);
     window.addEventListener('pointercancel', reset);
@@ -164,9 +188,14 @@ export default function VirtualKeyboard() {
       e.preventDefault();
       if (isKeyDisabled(midi)) return;
       pointerDownRef.current = true;
+      pressedByPointerRef.current.set(e.pointerId, midi);
       clearDwell();
       stopPan(); // pressing always halts panning
-      playNote(midi);
+      // Velocity from press position (M3 D13 fallback source): pressing
+      // deeper on the key = harder strike. 30..127 keeps clicks audible.
+      const rect = e.currentTarget.getBoundingClientRect();
+      const depth = Math.min(1, Math.max(0, (e.clientY - rect.top) / Math.max(1, rect.height)));
+      playNote(midi, 30 + Math.round(depth * 97), { physical: true });
       selectKey(midi);
     },
     [playNote, selectKey, clearDwell, stopPan, isKeyDisabled],
@@ -176,20 +205,24 @@ export default function VirtualKeyboard() {
     (midi: number) => (e: React.PointerEvent) => {
       e.preventDefault();
       pointerDownRef.current = false;
-      if (!infiniteSustain) stopNote(midi);
+      pressedByPointerRef.current.delete(e.pointerId);
+      releaseNote(midi);
     },
-    [infiniteSustain, stopNote],
+    [releaseNote],
   );
 
   const handlePointerLeave = useCallback(
     (midi: number) => () => {
-      // Only stop a note we are actively pressing — prevents scroll/hover-pan
-      // from killing notes sounded by other sources (minimap, tuning sim).
-      if (pointerDownRef.current && !infiniteSustain) {
-        stopNote(midi);
+      // Only release a note we are actively pressing — prevents scroll/hover
+      // -pan from killing notes sounded by other sources (minimap, tuning sim).
+      if (pointerDownRef.current) {
+        for (const [pid, held] of pressedByPointerRef.current) {
+          if (held === midi) pressedByPointerRef.current.delete(pid);
+        }
+        releaseNote(midi);
       }
     },
-    [infiniteSustain, stopNote],
+    [releaseNote],
   );
 
   const focusMidi = useCallback((midi: number) => {
@@ -220,7 +253,8 @@ export default function VirtualKeyboard() {
       case ' ':
         e.preventDefault();
         if (isKeyDisabled(midi)) return;
-        playNote(midi);
+        keyboardHeldRef.current = midi;
+        playNote(midi, undefined, { physical: true });
         selectKey(midi);
         return;
       default:
@@ -229,11 +263,12 @@ export default function VirtualKeyboard() {
   }, [focusMidi, playNote, selectKey, lowestKey, isKeyDisabled]);
 
   const handleKeyUp = useCallback((midi: number) => (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if ((e.key === 'Enter' || e.key === ' ') && !infiniteSustain) {
+    if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      stopNote(midi);
+      if (keyboardHeldRef.current === midi) keyboardHeldRef.current = null;
+      releaseNote(midi);
     }
-  }, [infiniteSustain, stopNote]);
+  }, [releaseNote]);
 
   return (
     <div
