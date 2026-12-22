@@ -1,11 +1,8 @@
-Active: M4 Phase 2→3 | Item: D16-D19 decided, M4 checklist expanded (M4-1..M4-7); planning gate pending; then build
-Epic plan: docs/plan-for-grand-mode.md
-Branch: main @ e027bb1 (M3 merged PR #12; pin bumped parent devel ffde6f00)
-Open_grand reference clone: /tmp/open_grand (shallow, MIT)
-M4 decisions: D16 lift-on-green-evidence (per-browser fallback); D17 Mate LYA-L29 + Android Chrome (agent-bus); D18 SIMD feature-detect + AudioWorklet + secure-context probe, load try/catch backstop; D19 fakepiano-own Playwright harness.
-Discovery: DEV gate = import.meta.env.DEV in setEngine + hidden picker option; no Playwright in fakepiano (parent harness = StroboPro PWA, untouched); SW registers on window load (MED-7 race confirmed); probe fully cut in M1; engine rate-generic; no committed measurement tooling.
-S5 thresholds (M0): TTFS <2.5s desktop, 10s 4-note chord no dropouts desktop, CPU <25% core, Mate chord no dropouts. Fail → NO-GO or documented fallback.
-Runbook (peer session, done): docs/seo-cadence.md backlog updated post-M3; queued content slice flags /apps/fake-piano/ landing crediting Rigaud (synthesis-data vs tuning-stretch nuance flagged to peer; owner call at cadence).
-Next: planning gate → M4-1 (disconnectInput extraction) → M4-2 (probe + lift) → M4-3/M4-4 (e2e) → M4-5 (measurements) → M4-6 (docs + archive sweep) → M4-7 (gates + PR + merge).
-Constraint (standing): no audible speaker output during automated verification — analyser taps + gain-0 gate only.
+Active: M4-7 | Item: implementation gate + Codex CLI review + PR + merge on green CI (epic-final)
+Epic plan: docs/plan-for-grand-mode.md (archive sweep DONE after this commit — see docs/archive/plans/)
+Branch: main; M4 commit 91bd6b2 (probe + lift + e2e + S5 GO + docs)
+M4 evidence: S5 ALL GO (m4-notes): desktop TTFS 404ms, chord clean 32k+48k, CPU ≈0% + 0 longtasks; Mate Android Chrome 48k chord dropout-free. D16 lift GO — probe-gated production Grand shipped in this commit (SIMD feature-detect + AudioWorklet + secure context; probe-fail hides option, load-fail keeps retry). E2E 5 specs green incl. offline-Grand + SW first-activation race. 301 Vitest, tsc/eslint/build green.
+Remaining: M4-7 review gates → PR → merge green → parent pin bump → memory epic final update.
+Post-epic follow-ups (outside epic): TD-UI-010/030/040 open in tech-debt-db; landing content slice (applicaudia_web) already merged by peer session.
+Constraint: silence constraint lifted by owner mid-M4 (audible output allowed when nobody home).
 Blockers: none.

@@ -390,7 +390,7 @@ begins. Working files carry the detail.
             (desktop TTFS 404ms, chord clean at 32k AND 48k, CPU ≈0%
             main-thread + 0 longtasks; Mate chord dropout-free at 48k).
             D16 lift = GO.
-      - [ ] M4-6. Docs + epic wrap: Help/README touch-up for the lift;
+      - [x] M4-6. Docs + epic wrap: Help/README touch-up for the lift;
             CLAUDE.md gating invariant reworded (probe-gated, not DEV);
             full plan sweep (zero unchecked boxes, learnings promotion);
             archive working files + plan via git mv to
