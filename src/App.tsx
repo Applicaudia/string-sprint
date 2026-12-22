@@ -41,15 +41,7 @@ export default function App() {
   // plan forbids exposing the untested payload in production builds).
   // Disposable; M1 replaces with the real engine seam.
   const [grandSpikeOn, setGrandSpikeOn] = useState(false);
-  const toggleGrandSpike = () => {
-    if (grandSpikeOn) {
-      const grand = getGrandSpike();
-      for (const midi of grand.activeToneKeys()) grand.stopTone(midi);
-      grand.setSustain(false);
-      grand.muteAgain(); // never leave the speaker gate open between sessions
-      setGrandSpikeOn(false);
-      return;
-    }
+  const enterGrandSpike = () => {
     void getGrandSpike()
       .load()
       .then(() => {
@@ -67,6 +59,13 @@ export default function App() {
         console.error('Grand spike load failed:', err);
         alert(`Grand spike load failed: ${err.message}`);
       });
+  };
+  const exitGrandSpike = () => {
+    const grand = getGrandSpike();
+    for (const midi of grand.activeToneKeys()) grand.stopTone(midi);
+    grand.setSustain(false);
+    grand.muteAgain(); // never leave the speaker gate open between sessions
+    setGrandSpikeOn(false);
   };
 
   // Mounted exactly once at App top level — the hook owns the sequencer and
@@ -165,10 +164,15 @@ export default function App() {
           )}
         </section>
 
-        {/* Controls bar — title, profile, volume, action buttons */}
+        {/* Controls bar — title, profile/engine picker, volume, actions */}
         <section className="controls-bar" data-testid="controls-bar">
           <span className="controls-bar-title">Fake Piano</span>
-          {!grandSpikeOn && <ProfilePicker />}
+          <ProfilePicker
+            showGrandOption={import.meta.env.DEV}
+            grandActive={grandSpikeOn}
+            onGrandPick={enterGrandSpike}
+            onGrandExit={exitGrandSpike}
+          />
           <label className="controls-bar-volume">
             <span style={{ fontSize: 11, opacity: 0.7 }}>
               Vol {Math.round(masterVolume * 100)}%
@@ -206,15 +210,6 @@ export default function App() {
               className={`controls-bar-btn${isBCurveEditorOpen ? ' active' : ''}`}
             >
               B Curve
-            </button>
-          )}
-          {import.meta.env.DEV && (
-            <button
-              onClick={toggleGrandSpike}
-              className={`controls-bar-btn${grandSpikeOn ? ' active' : ''}`}
-              title={grandSpikeOn ? 'Exit Grand — back to the synth engine' : 'Switch to the Grand physical engine (M0 spike)'}
-            >
-              {grandSpikeOn ? 'Grand ✓' : 'Grand'}
             </button>
           )}
           <button
