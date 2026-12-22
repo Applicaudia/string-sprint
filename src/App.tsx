@@ -36,6 +36,10 @@ export default function App() {
   const infiniteSustain = usePianoStore((s) => s.infiniteSustain);
   const setInfiniteSustain = usePianoStore((s) => s.setInfiniteSustain);
 
+  // Optional polyphony (epic P2): checkbox next to ∞ Sustain, same pattern.
+  const polyphonic = usePianoStore((s) => s.polyphonic);
+  const setPolyphonic = usePianoStore((s) => s.setPolyphonic);
+
   const engine = usePianoStore((s) => s.engine);
   const grandState = usePianoStore((s) => s.grandState);
   const grandError = usePianoStore((s) => s.grandError);
@@ -140,6 +144,18 @@ export default function App() {
               onChange={(e) => setInfiniteSustain(e.target.checked)}
             />
             <span style={{ opacity: 0.8 }}>∞ Sustain</span>
+          </label>
+          <label
+            style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, cursor: 'pointer' }}
+          >
+            <input
+              type="checkbox"
+              checked={polyphonic}
+              onChange={(e) => setPolyphonic(e.target.checked)}
+              data-testid="polyphonic-checkbox"
+              aria-label="Polyphonic"
+            />
+            <span style={{ opacity: 0.8 }}>Polyphonic</span>
           </label>
           <span style={{ flex: 1 }} />
           {/* Reset Tuning also lives in Grand since M2: offsets are

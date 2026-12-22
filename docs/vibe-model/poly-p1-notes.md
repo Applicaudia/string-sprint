@@ -15,19 +15,14 @@
 | 9 | `ToneConfig.strike` monotonic seq exists (eviction order source) | `types/index.ts:85`, `pianoStore.ts:236,388` | ✅ |
 | 10 | `setEngine('grand')` tone filter works for N tones | `pianoStore.ts:297-299` (Map comprehension filter) | ✅ (P1 adds test with N tones) |
 
-## Decisions (autonomous, smallest-option, pending owner confirmation)
+## Decisions (autonomous, smallest-option)
 
-### D2 interpretation — flag scope vs programmatic callers
-D2 says programmatic sources "keep today's semantics … do not touch them
-beyond what the flag requires". Reading: the flag gates `playNote` itself
-for ALL callers (additive insert + cap eviction when ON; whole-map replace
-when OFF). Programmatic flows get ZERO code changes. Consequences under
-flag-ON: bassline notes coexist with user-held tones (per-key strike/stop
-unchanged); jog re-trigger stays per-key stop+play (plan-blessed as "legal
-re-strike"); playCustomTone stays exclusive (whole-map replace, flag-
-independent); sweep keeps stopAll at take start. Alternative (gate additive
-on `physical` too) rejected: more code, and D2's "beyond what the flag
-requires" implies the flag's effect on playNote callers is accepted.
+### D2 interpretation — flag scope vs programmatic callers — OWNER-CONFIRMED
+Orchestrator (claude-fakepiano-main) reviewed the P1 diff 2026-12-22 and
+APPROVED: flag gates `playNote` for all callers; programmatic flows
+unchanged; "bassline coexistence under flag-ON is consistent with 'physical
+input only' since bassline steps stop their own notes". See also poly-handoff
+for the reminder set (playwright before PR, mobile merge gate, sweep+archive).
 
 ### Eviction order = ToneConfig.strike
 "Oldest still-sounding" = smallest `strike` among activeTones. The just-

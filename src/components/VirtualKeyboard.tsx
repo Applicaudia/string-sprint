@@ -24,7 +24,16 @@ export default function VirtualKeyboard() {
   // review: per-pointer map survives multi-touch; keyboardHeldRef covers a
   // lost Enter/Space keyup on focus loss).
   const pressedByPointerRef = useRef(new Map<number, number>());
-  const keyboardHeldRef = useRef<number | null>(null);
+  // Piano keys currently held via Enter/Space activation → the PHYSICAL key
+  // ('Enter' | ' ') holding each. Enter and Space are independent keys, so
+  // two piano keys can be held at once; the old single-value ref lost the
+  // first hold when the second key activated, latching it under ∞ Sustain
+  // (same bug class as the per-pointer map above). Auto-repeat fires keydown
+  // on the FOCUSED key, so a focus change mid-press can add a second entry
+  // for the same physical key — keyup releases every entry that physical
+  // key is holding (one release ends all of its activations).
+  type PhysicalHoldKey = 'Enter' | ' ';
+  const keyboardHeldRef = useRef(new Map<number, PhysicalHoldKey>());
   const lastClientXRef = useRef<number | null>(null);
   const [containerHeight, setContainerHeight] = useState(160);
 
@@ -166,10 +175,8 @@ export default function VirtualKeyboard() {
         // blur (or a non-pointer reset): release everything we hold.
         for (const midi of pressedByPointerRef.current.values()) release(midi);
         pressedByPointerRef.current.clear();
-        if (keyboardHeldRef.current !== null) {
-          release(keyboardHeldRef.current);
-          keyboardHeldRef.current = null;
-        }
+        for (const midi of keyboardHeldRef.current.keys()) release(midi);
+        keyboardHeldRef.current.clear();
       }
     };
     window.addEventListener('pointerup', reset);
@@ -258,7 +265,7 @@ export default function VirtualKeyboard() {
       case ' ':
         e.preventDefault();
         if (isKeyDisabled(midi)) return;
-        keyboardHeldRef.current = midi;
+        keyboardHeldRef.current.set(midi, e.key);
         playNote(midi, undefined, { physical: true });
         selectKey(midi);
         return;
@@ -267,11 +274,18 @@ export default function VirtualKeyboard() {
     }
   }, [focusMidi, playNote, selectKey, lowestKey, isKeyDisabled]);
 
-  const handleKeyUp = useCallback((midi: number) => (e: React.KeyboardEvent<HTMLDivElement>) => {
+  const handleKeyUp = useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      if (keyboardHeldRef.current === midi) keyboardHeldRef.current = null;
-      releaseNote(midi);
+      // Release the piano key(s) THIS physical key is holding — focus may
+      // have moved since keydown, so the held map (keyed by what each
+      // physical key activated) decides, not which element is focused.
+      for (const [heldMidi, holdingKey] of keyboardHeldRef.current) {
+        if (holdingKey === e.key) {
+          keyboardHeldRef.current.delete(heldMidi);
+          releaseNote(heldMidi);
+        }
+      }
     }
   }, [releaseNote]);
 
@@ -354,7 +368,7 @@ export default function VirtualKeyboard() {
               onPointerUp={handlePointerUp(midi)}
               onPointerLeave={handlePointerLeave(midi)}
               onKeyDown={handleKeyDown(midi)}
-              onKeyUp={handleKeyUp(midi)}
+              onKeyUp={handleKeyUp}
             >
               {isALabel && (
                 <span
@@ -430,7 +444,7 @@ export default function VirtualKeyboard() {
               onPointerUp={handlePointerUp(midi)}
               onPointerLeave={handlePointerLeave(midi)}
               onKeyDown={handleKeyDown(midi)}
-              onKeyUp={handleKeyUp(midi)}
+              onKeyUp={handleKeyUp}
             >
               {isCommitted && (
                 <span
