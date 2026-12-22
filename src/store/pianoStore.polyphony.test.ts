@@ -235,4 +235,21 @@ describe('polyphony + engine switch', () => {
     expect(activeTones.size).toBe(3);
     expect([...activeTones.keys()].sort((a, b) => a - b)).toEqual([21, 60, 62]);
   });
+
+  it('setEngine grand drops out-of-range tones AND their bookkeeping (review round 2 ghost invariant)', () => {
+    state().setPolyphonic(true);
+    play(9, true); // sub-A0, physically held
+    play(60, true); // additive — key 9 stays held
+    expect(state().heldKeys.has(9)).toBe(true);
+
+    state().setGrandAvailable(true);
+    state().setEngine('grand');
+    const { activeTones, heldKeys, pedalDeferred } = state();
+    expect(activeTones.has(9)).toBe(false);
+    expect(activeTones.has(60)).toBe(true);
+    // The dropped tone leaves no stale entries behind.
+    expect(heldKeys.has(9)).toBe(false);
+    expect(heldKeys.has(60)).toBe(true);
+    expect(pedalDeferred.size).toBe(0);
+  });
 });

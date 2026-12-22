@@ -19,6 +19,15 @@
   9..108, 59 whites) — do not assume the standard 88/52 layout.
 - (P3) The S5 harness chord is a slice of a midis array — extending the
   array (not the slice) is how new voice counts are added. Synth engine
-  voice-count is NOT covered by these harnesses (Grand-only); store a
-  caveat in the PR when shipping caps validated on Grand alone.
+  voice-count is NOT covered by these harnesses (Grand-only); probe the
+  synth end-to-end with the __grandEngineDebug handles instead of a dynamic
+  import (a dynamic import of the module URL can load a SECOND module
+  instance — debug handles reach the app's real singletons).
+- (P3 probe infra) A captured zustand getState() object goes stale after
+  the next set() (state object is replaced) — re-call getState() per read
+  in probes/tests.
+- (P3) The synth master node carries user volume ÷ sounding-voice count
+  (polyphonicMasterGain); runEngineSync's setMasterVolume used to overwrite
+  any static init headroom, so voice-count staging must live IN the engine,
+  recomputed on play/stop/expiry/volume — not as an init-time constant.
 

@@ -182,10 +182,27 @@ export default function VirtualKeyboard() {
     window.addEventListener('pointerup', reset);
     window.addEventListener('pointercancel', reset);
     window.addEventListener('blur', reset);
+    // Window-level keyup backstop: if focus moves to another control while
+    // Enter/Space is held, the keyup never reaches the key element and the
+    // tone would latch under ∞ Sustain until blur. Releases by PHYSICAL key
+    // (same contract as handleKeyUp); when the element handler receives the
+    // event first, this is a no-op backstop.
+    const keyup = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const release = usePianoStore.getState().releaseNote;
+      for (const [heldMidi, holdingKey] of keyboardHeldRef.current) {
+        if (holdingKey === e.key) {
+          keyboardHeldRef.current.delete(heldMidi);
+          release(heldMidi);
+        }
+      }
+    };
+    window.addEventListener('keyup', keyup);
     return () => {
       window.removeEventListener('pointerup', reset);
       window.removeEventListener('pointercancel', reset);
       window.removeEventListener('blur', reset);
+      window.removeEventListener('keyup', keyup);
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
       if (dwellTimerRef.current !== null) clearTimeout(dwellTimerRef.current);
     };

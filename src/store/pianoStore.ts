@@ -255,6 +255,8 @@ function oldestSoundingMidi(tones: Map<number, ToneConfig>): number | null {
   let oldest: number | null = null;
   let oldestStrike = Infinity;
   for (const [midi, tone] of tones) {
+    // `?? 0` is a dead defense (every activeTones writer stamps strike) —
+    // kept because the semantics are right: missing strike = oldest.
     const strike = tone.strike ?? 0;
     if (strike < oldestStrike) {
       oldestStrike = strike;
@@ -323,9 +325,19 @@ export const usePianoStore = create<PianoStore>()((set, get) => ({
       // Atomic tone drop: Grand renders only the 88 standard keys — a
       // sustained sub-A0 tone or a Synth-only custom tone (e.g. Crazy
       // Strobe) would survive the handoff as an unplayable stuck entry.
-      const activeTones = new Map(
-        [...get().activeTones].filter(([midi]) => midi >= MIDI_A0 && midi <= MIDI_C8),
-      );
+      // Ghost-key invariant (epic P1, review round 2): the tones the
+      // handoff drops lose their heldKeys/pedalDeferred bookkeeping too —
+      // same stale-entry class the playNote/playCustomTone paths fix.
+      const heldKeys = new Set(get().heldKeys);
+      const pedalDeferred = new Set(get().pedalDeferred);
+      const activeTones = new Map<number, ToneConfig>();
+      for (const [midi, tone] of get().activeTones) {
+        if (midi >= MIDI_A0 && midi <= MIDI_C8) activeTones.set(midi, tone);
+        else {
+          heldKeys.delete(midi);
+          pedalDeferred.delete(midi);
+        }
+      }
       // A sub-A0 selection would be a silent, editable dead key in Grand.
       const selectedKeyId = get().selectedKeyId;
       const clampedSelection =
@@ -335,6 +347,8 @@ export const usePianoStore = create<PianoStore>()((set, get) => ({
         grandState: 'loading',
         grandError: null,
         activeTones,
+        heldKeys,
+        pedalDeferred,
         ...(clampedSelection !== selectedKeyId ? { selectedKeyId: clampedSelection } : {}),
       });
     } else {

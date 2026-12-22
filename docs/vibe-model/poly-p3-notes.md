@@ -32,10 +32,24 @@ Desktop GO for MAX_POLYPHONY=16.
 
 The S5 harnesses measure the Grand engine (the heavier per-voice engine and
 the one the plan's premise referenced). The Synth engine at 16 voices
-(16 × up to 10 partial oscillators = 160 nodes) is not separately measured
-by these harnesses; desktop handles it trivially in practice but no Kirin
-synth measurement exists. Noted as a watch item; D1's fallback lever
-(MAX_POLYPHONY → 8) remains the mitigation if mobile synth trouble surfaces.
+(16 × up to 10 partial oscillators = 160 nodes) is not covered by those
+harnesses — but it WAS verified end-to-end with a one-off SILENT probe
+(/tmp/synth-poly-probe.mjs, evidence-only, not committed): through the REAL
+store → runEngineSync → the app's own synth singleton (via
+__grandEngineDebug), 16 sustained voices became 16 active engine voices,
+masterGain staged to exactly 0.8/16 = 0.05 during the chord, cap eviction
+propagated to the engine, and gain restored to 0.8 (volume/1) on stopAll.
+Silent by construction (--mute-audio; no synth output gate exists). Kirin
+synth measurement still not taken — D1's fallback (MAX_POLYPHONY → 8)
+remains the mitigation if mobile synth trouble surfaces.
+
+### Probe-infrastructure learnings (poly-learnings.md carries the durable versions)
+- Dynamic `import(new URL('src/...', location.href))` inside a Playwright
+  evaluate can resolve a DIFFERENT module instance than the app bundle's —
+  use the `__grandEngineDebug` handles (getSynthEngine/getCurrentEngine)
+  to reach the app's real singletons.
+- A captured `store.getState()` object goes stale across `set()` (zustand
+  replaces the state object) — re-call getState() for every read.
 
 ## Help touch-up
 
@@ -72,10 +86,35 @@ in HELP_SECTION_IDS (typed scroll anchors).
    never take ownership (`if (!e.repeat) map.set(...)`); regression test
    added (VirtualKeyboard.poly.test.tsx).
 
-### Fresh subagent implementation review
-Pending — findings will be folded in when the notification arrives.
+### Fresh subagent implementation review — IMPLEMENTATION GATE: PASS
+No HIGH findings. 1 MED + 6 LOW; resolutions:
 
-### Playwright e2e
-5/5 passed (grand-mode + grand-offline specs incl. strengthened readiness
-assertions) — run before the reviews, re-run before the PR if code changed
-(it did: review fixes → re-run below).
+1. **MED — gain-staging wiring untested** → FIXED: AudioEngine wiring tests
+   with a minimal global-AudioContext stub (audioEngine.polyGain.test.ts):
+   restaging verified on setMasterVolume, playTone×3 → 0.8/3, stopTone →
+   0.8/2, and natural-expiry restaging under fake timers.
+2. **LOW — minimap test pinned layout pixels** → FIXED: added
+   `data-minimap-midi` to minimap cells; test now asserts set-equality of
+   lit midis (both cell types). NOT `data-midi` — that collides with the
+   e2e keyboard selector contract (`[data-midi]` strict-mode violation;
+   learned the hard way, then renamed).
+3. **LOW — flag-OFF ∞-Sustain multi-tone gain drop** → DOCUMENTED (PR
+   caveat): the anti-clip staging also applies to pedal-deferred multi-tone
+   states under mono — a deliberate improvement (2+ deferred voices at full
+   volume already clipped on main); engine stays store-agnostic.
+4. **LOW — Enter+Space on the SAME key overwrites (release-order luck)** →
+   RECORDED as optional follow-up, not fixed (pre-existing class, strictly
+   better than main's single-value ref; reviewer marked optional).
+5. **LOW — keyup missing the key element latches until blur** → FIXED:
+   window-level keyup backstop releases by physical key (same contract as
+   handleKeyUp; no-op when the element handler already released). Test
+   added.
+6. **LOW — setEngine('grand') filter left stale held/pedal entries** →
+   FIXED (same-set cleanup + test) — completes the epic's "no bookkeeping
+   for tones that no longer exist" invariant on every evictor.
+7. **LOW — `strike ?? 0` dead fallback** → kept, comment added (missing =
+   oldest is the right semantics).
+
+Gate re-run after fixes: 334/334 vitest, 5/5 playwright (after killing a
+stale :4173 preview serving the pre-rename build — the 4 failures were
+that, not code), tsc/eslint/build green.

@@ -98,4 +98,19 @@ describe('VirtualKeyboard Enter/Space dual hold (keyboardHeldRef Map)', () => {
     expect(usePianoStore.getState().activeTones.has(60)).toBe(false);
     expect(usePianoStore.getState().activeTones.has(64)).toBe(true); // Space's hold survives
   });
+
+  it('window keyup backstop releases holds when focus left the key element', () => {
+    render(<VirtualKeyboard />);
+    const c4 = screen.getByRole('button', { name: 'Play C4' });
+    fireEvent.keyDown(c4, { key: 'Enter' });
+    expect(usePianoStore.getState().activeTones.has(60)).toBe(true);
+
+    // Focus moved to another control mid-press: the keyup never reaches the
+    // key element. The window-level backstop must still end the hold.
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter' }));
+    });
+    expect(usePianoStore.getState().activeTones.has(60)).toBe(false);
+    expect(usePianoStore.getState().heldKeys.size).toBe(0);
+  });
 });
