@@ -40,6 +40,11 @@ export interface PianoKey {
 export const AUDIO_CONFIG = {
   MAX_PARTIALS: 10,
   MAX_SIMULTANEOUS_TONES: 4,
+  /** Optional-polyphony voice cap (epic plan D1): max simultaneously
+   *  sounding playNote tones while the Polyphonic checkbox is ON. On
+   *  overflow the OLDEST still-sounding tone (smallest strike seq) is
+   *  evicted. Kirin fallback if the 16-voice S5 measurement fails: 8. */
+  MAX_POLYPHONY: 16,
   PARTIAL_AMPLITUDE_EXPONENT: 1.2,
   ATTACK_S: 0.005,
   RELEASE_S: 0.05,

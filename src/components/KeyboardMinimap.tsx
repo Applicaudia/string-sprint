@@ -83,6 +83,7 @@ export default function KeyboardMinimap({ onJumpToNote }: KeyboardMinimapProps) 
         return (
           <div
             key={midi}
+            data-minimap-midi={midi}
             style={{
               position: 'absolute',
               left: idx * whiteKeyW,
@@ -122,6 +123,7 @@ export default function KeyboardMinimap({ onJumpToNote }: KeyboardMinimapProps) 
           return (
             <div
               key={midi}
+              data-minimap-midi={midi}
               style={{
                 position: 'absolute',
                 left: x,

@@ -75,7 +75,10 @@ const result = await page.evaluate(async (wantVoices) => {
     velocity: 80,
     strike: midi,
   });
-    const chord = [48, 52, 55, 60, 64, 67, 72, 76];
+  // 16 midis, all in the Grand range (MIDI_A0..MIDI_C8): slice(0, voices)
+  // serves the S5 4-note chord, the M4 8-voice probe, and the poly epic's
+  // 16-voice cap measurement (D1).
+  const chord = [48, 52, 55, 60, 64, 67, 72, 76, 79, 84, 88, 91, 36, 40, 43, 45];
   const voices = chord.slice(0, wantVoices);
   const strikeChord = () => {
     for (const midi of voices) ge.playTone(midi, config(midi), true, 80);

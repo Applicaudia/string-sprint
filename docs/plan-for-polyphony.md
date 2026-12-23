@@ -46,22 +46,33 @@ per-key). Monophony is a store-behavior choice, not a technical ceiling.
 
 ## Epic milestone progression
 
-- [ ] **P1 — Store polyphony core** (TDD): `polyphonic` state + action +
+- [x] **P1 — Store polyphony core** (TDD): `polyphonic` state + action +
       checkbox-style gating in `playNote` only (physical path): additive
       insert, oldest-eviction at cap, per-key bookkeeping; ghost-key fix;
       jog-wheel retrigger stays per-key replace (stop+play same key =
       legal under additive store). Multi-key unit tests: N-key strike,
       re-strike identity on 2 keys, cap eviction order, pedal-defer with
       N keys, ghost invariant, engine-switch filter with N tones.
-- [ ] **P2 — UI + MIDI**: "Polyphonic" checkbox next to ∞ Sustain (copy
+      (587be45 — 15-case matrix, suite 316 green; orchestrator APPROVED.)
+- [x] **P2 — UI + MIDI**: "Polyphonic" checkbox next to ∞ Sustain (copy
       the ∞ Sustain label pattern, App controls bar); `keyboardHeldRef`
       Map; verify VirtualKeyboard aria-pressed/minimap/NoteSelector light
       N keys (expected free); MIDI input expected zero-change (explorer
       says poly-ready — prove with a 2-controller test); component tests.
-- [ ] **P3 — Measure + ship**: 16-voice S5 on desktop + Mate (existing
+      (3676fcc — checkbox + hold Map + 10 tests; MIDI zero-change proven
+      against the real store; suite 326 green.)
+- [x] **P3 — Measure + ship**: 16-voice S5 on desktop + Mate (existing
       parameterized harnesses; Kirin fallback to 8 if it fails); Help
       section touch; implementation gate + Codex review + PR + merge on
       green CI; sweep + archive (same contract as grand-mode epic).
+      (f0d49ab: desktop 16-voice PASS — 16/16 voices, 0 dropouts, TTFS
+      2408ms, CPU 21.1%; Mate LOCKED → mobile PENDING per D1, harness
+      MATE_VOICES extended to 16 for the owner's run. Help section done.
+      Review gates: Codex 3 findings resolved (479e82b) + fresh-subagent
+      IMPLEMENTATION GATE PASS, 7 findings resolved/recorded (656896a).
+      All gates green: 334/334 vitest, 5/5 playwright, tsc/eslint/build.
+      PR opened; MERGE DEFERRED to owner — D1 merge gate requires mobile
+      evidence or a recorded waiver.)
 
 ## Discovery evidence (explorers, 2026-12-22)
 

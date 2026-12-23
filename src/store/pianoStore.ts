@@ -74,6 +74,12 @@ interface PianoState {
 
   // Envelope mode
   infiniteSustain: boolean;
+  /** Optional polyphony (epic D2/D4): when true, physical playNote strikes
+   *  ADD to the sounding set (capped at AUDIO_CONFIG.MAX_POLYPHONY) instead
+   *  of replacing the whole map. Defaults OFF every reload (no persistence
+   *  convention, same as engine choice). Toggling never cuts sounding
+   *  tones — only the next playNote consults the flag. */
+  polyphonic: boolean;
   /** Keys physically held down (pointer or MIDI note-on, pedal not yet
    *  considered). Sustain-pedal semantics live in releaseNote. */
   heldKeys: Set<number>;
@@ -134,6 +140,7 @@ const DEFAULT_PIANO_STATE: PianoState = {
   selectedKeyId: null,
   activeTones: new Map(),
   infiniteSustain: false,
+  polyphonic: false,
   heldKeys: new Set(),
   pedalDeferred: new Set(),
   tuningSimPhase: 'idle',
@@ -187,6 +194,9 @@ interface PianoActions {
   setMasterVolume: (v: number) => void;
   setNumPartials: (n: number) => void;
   setInfiniteSustain: (value: boolean) => void;
+  /** Optional polyphony checkbox (epic D4: no persistence — OFF per reload).
+   *  Toggling never cuts sounding tones. */
+  setPolyphonic: (value: boolean) => void;
   setCustomParam: (key: keyof RigaudParams, value: number) => void;
   setUseCustomProfile: (use: boolean) => void;
   toggleBCurveEditor: () => void;
@@ -234,6 +244,27 @@ export function isOffsetEditingLocked(s: PianoState): boolean {
 // ---------------------------------------------------------------------------
 
 let strikeSeq = 0;
+
+// ---------------------------------------------------------------------------
+// Helper: oldest still-sounding tone for polyphony cap eviction (epic D1).
+// playNote stamps monotonic strikes, so the just-struck tone always has the
+// highest seq and can never evict itself.
+// ---------------------------------------------------------------------------
+
+function oldestSoundingMidi(tones: Map<number, ToneConfig>): number | null {
+  let oldest: number | null = null;
+  let oldestStrike = Infinity;
+  for (const [midi, tone] of tones) {
+    // `?? 0` is a dead defense (every activeTones writer stamps strike) —
+    // kept because the semantics are right: missing strike = oldest.
+    const strike = tone.strike ?? 0;
+    if (strike < oldestStrike) {
+      oldestStrike = strike;
+      oldest = midi;
+    }
+  }
+  return oldest;
+}
 
 // ---------------------------------------------------------------------------
 // Helper: regenerate keys preserving centsOffsets
@@ -294,9 +325,19 @@ export const usePianoStore = create<PianoStore>()((set, get) => ({
       // Atomic tone drop: Grand renders only the 88 standard keys — a
       // sustained sub-A0 tone or a Synth-only custom tone (e.g. Crazy
       // Strobe) would survive the handoff as an unplayable stuck entry.
-      const activeTones = new Map(
-        [...get().activeTones].filter(([midi]) => midi >= MIDI_A0 && midi <= MIDI_C8),
-      );
+      // Ghost-key invariant (epic P1, review round 2): the tones the
+      // handoff drops lose their heldKeys/pedalDeferred bookkeeping too —
+      // same stale-entry class the playNote/playCustomTone paths fix.
+      const heldKeys = new Set(get().heldKeys);
+      const pedalDeferred = new Set(get().pedalDeferred);
+      const activeTones = new Map<number, ToneConfig>();
+      for (const [midi, tone] of get().activeTones) {
+        if (midi >= MIDI_A0 && midi <= MIDI_C8) activeTones.set(midi, tone);
+        else {
+          heldKeys.delete(midi);
+          pedalDeferred.delete(midi);
+        }
+      }
       // A sub-A0 selection would be a silent, editable dead key in Grand.
       const selectedKeyId = get().selectedKeyId;
       const clampedSelection =
@@ -306,6 +347,8 @@ export const usePianoStore = create<PianoStore>()((set, get) => ({
         grandState: 'loading',
         grandError: null,
         activeTones,
+        heldKeys,
+        pedalDeferred,
         ...(clampedSelection !== selectedKeyId ? { selectedKeyId: clampedSelection } : {}),
       });
     } else {
@@ -368,7 +411,7 @@ export const usePianoStore = create<PianoStore>()((set, get) => ({
     velocity = DEFAULT_VELOCITY,
     { physical = false }: { physical?: boolean } = {},
   ) => {
-    const { keys, numPartials, sustainDuration, referenceFreq, infiniteSustain, engine } = get();
+    const { keys, numPartials, sustainDuration, referenceFreq, infiniteSustain, engine, polyphonic } = get();
     const keyIndex = keyIndexOf(midi);
     const key = keys[keyIndex];
     if (!key) return;
@@ -388,20 +431,58 @@ export const usePianoStore = create<PianoStore>()((set, get) => ({
       strike: ++strikeSeq,
     };
 
-    // Monophonic: stop any existing tone, play only the new one. Held-keys
-    // bookkeeping: a new strike supersedes any previous press of this key —
-    // ONLY a physical press acquires held-key ownership (a programmatic
-    // retrigger — jog wheel, basslines — must never become an un-stoppable
-    // "held" tone under ∞ Sustain; Codex re-review HIGH 3). A new strike
-    // also clears any stale deferred-release entry for the key (Codex
-    // re-review HIGH 2: re-strike while the pedal is down must not inherit
-    // the previous press's pending release, or lifting the pedal would cut
-    // the physically-held re-strike).
+    // Held-keys bookkeeping (both modes): a new strike supersedes any
+    // previous press of this key — ONLY a physical press acquires held-key
+    // ownership (a programmatic retrigger — jog wheel, basslines — must
+    // never become an un-stoppable "held" tone under ∞ Sustain; Codex
+    // re-review HIGH 3). A new strike also clears any stale deferred-release
+    // entry for the key (Codex re-review HIGH 2: re-strike while the pedal
+    // is down must not inherit the previous press's pending release, or
+    // lifting the pedal would cut the physically-held re-strike).
     const heldKeys = new Set(get().heldKeys);
     if (physical) heldKeys.add(midi);
     const pedalDeferred = new Set(get().pedalDeferred);
     pedalDeferred.delete(midi);
-    set({ activeTones: new Map([[midi, tone]]), heldKeys, pedalDeferred });
+
+    if (polyphonic) {
+      // Polyphonic (epic P1, owner D1): the strike ADDS to the sounding set
+      // instead of replacing it. On overflow the OLDEST still-sounding tone
+      // is evicted (smallest strike seq — see oldestSoundingMidi).
+      const nextTones = new Map(get().activeTones);
+      nextTones.set(midi, tone);
+      const evicted: number[] = [];
+      while (nextTones.size > AUDIO_CONFIG.MAX_POLYPHONY) {
+        const oldest = oldestSoundingMidi(nextTones);
+        if (oldest === null) break;
+        nextTones.delete(oldest);
+        evicted.push(oldest);
+      }
+      // Ghost-key fix: an evicted tone leaves NO held/pedal bookkeeping —
+      // the entries exist to manage that tone's release, and the tone is
+      // gone. A stale pedalDeferred entry would otherwise cut an unrelated
+      // tone later struck at the same key when the pedal lifts (audible
+      // ghost); a stale heldKeys entry would grow pedalDeferred on release.
+      for (const evictedMidi of evicted) {
+        heldKeys.delete(evictedMidi);
+        pedalDeferred.delete(evictedMidi);
+      }
+      set({ activeTones: nextTones, heldKeys, pedalDeferred });
+      return;
+    }
+
+    // Monophonic: stop any existing tone, play only the new one.
+    // Ghost-key fix (epic P1, unconditional — pre-existing bug, becomes
+    // audible under polyphony): every previously sounding key other than
+    // the struck one just lost its tone — its held/pedal bookkeeping goes
+    // with it (same stale-entry ghost as the eviction path above).
+    const nextTones = new Map<number, ToneConfig>([[midi, tone]]);
+    for (const prevMidi of get().activeTones.keys()) {
+      if (prevMidi !== midi) {
+        heldKeys.delete(prevMidi);
+        pedalDeferred.delete(prevMidi);
+      }
+    }
+    set({ activeTones: nextTones, heldKeys, pedalDeferred });
   },
 
   releaseNote: (midi: number) => {
@@ -431,8 +512,21 @@ export const usePianoStore = create<PianoStore>()((set, get) => ({
     // Grand — this store guard covers any other caller (gating lives in
     // state mutations, not just visibility).
     if (get().engine === 'grand') return;
-    // Monophonic: stop any existing tone, play only the new one
-    set({ activeTones: new Map([[midi, { ...config, strike: ++strikeSeq }]]) });
+    // Monophonic: stop any existing tone, play only the new one. Ghost-key
+    // fix (epic P1, unconditional): the replace evicts every previous
+    // tone — its key's held/pedal bookkeeping goes with it, so a stale
+    // deferral can never cut this custom tone on pedal-up.
+    const heldKeys = new Set(get().heldKeys);
+    const pedalDeferred = new Set(get().pedalDeferred);
+    for (const prevMidi of get().activeTones.keys()) {
+      heldKeys.delete(prevMidi);
+      pedalDeferred.delete(prevMidi);
+    }
+    set({
+      activeTones: new Map([[midi, { ...config, strike: ++strikeSeq }]]),
+      heldKeys,
+      pedalDeferred,
+    });
   },
 
   stopNote: (midi: number) => {
@@ -494,6 +588,14 @@ export const usePianoStore = create<PianoStore>()((set, get) => ({
     } else {
       set({ infiniteSustain: value });
     }
+  },
+
+  setPolyphonic: (value: boolean) => {
+    // Flag flip ONLY (epic D4): toggling never cuts sounding tones — the
+    // next playNote consults the flag (OFF → whole-map replace, ON →
+    // additive insert). heldKeys/pedalDeferred are physical-press state and
+    // stay untouched.
+    set({ polyphonic: value });
   },
 
   setCustomParam: (paramKey: keyof RigaudParams, value: number) => {
