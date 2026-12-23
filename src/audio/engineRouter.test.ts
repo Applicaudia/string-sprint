@@ -143,6 +143,8 @@ vi.mock('@/audio/grandEngine', () => {
 
     onRetune: (() => void) | null = null;
 
+    onToneExpired: ((midi: number) => void) | null = null;
+
     isToneActive(midi: number): boolean {
       return this.active.has(midi);
     }
@@ -157,6 +159,7 @@ vi.mock('@/audio/grandEngine', () => {
 interface FakeGrand {
   calls: string[];
   settleLoad: (err?: Error) => void;
+  onToneExpired: ((midi: number) => void) | null;
 }
 
 interface Fixture {
@@ -209,6 +212,28 @@ async function enterReadyGrand(f: Fixture): Promise<void> {
   expect(f.store.getState().grandState).toBe('ready');
   f.runEngineSync();
 }
+
+describe('grand tone expiry wiring (TD-UI-010)', () => {
+  let f: Fixture;
+  beforeEach(async () => {
+    f = await fresh();
+  });
+
+  it('Grand expiry syncs the store (same seam as Synth)', async () => {
+    await enterReadyGrand(f);
+    f.store.getState().playNote(60);
+    f.runEngineSync();
+    expect(f.store.getState().activeTones.has(60)).toBe(true);
+    // The engine fires its estimated-decay expiry (real engine clears its
+    // own active state first — ToneExpiryMap; fake just fires the callback).
+    f.last()!.onToneExpired?.(60);
+    const s = f.store.getState();
+    expect(s.activeTones.has(60)).toBe(false);
+    // Bookkeeping goes with the tone — no stale held/deferred entries.
+    expect(s.heldKeys.has(60)).toBe(false);
+    expect(s.pedalDeferred.has(60)).toBe(false);
+  });
+});
 
 describe('grand load lifecycle', () => {
   let f: Fixture;

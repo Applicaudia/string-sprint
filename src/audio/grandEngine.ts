@@ -20,7 +20,11 @@ import { usePianoStore } from '@/store/pianoStore';
 import { MIDI_A0, MIDI_C8 } from '@/types';
 import { RetuneCoordinator, patchModelCents, validateBranchTable } from '@/audio/grandRetune';
 import { clampVelocity, DEFAULT_VELOCITY } from '@/audio/velocity';
+import { ToneExpiryMap } from '@/audio/toneExpiry';
 import fitUrl from '@/vendor/grand/src/audio/model.json?url';
+
+// Estimated physical decay window after a strike (TD-UI-010).
+const GRAND_TONE_DECAY_MS = 60_000;
 
 const KEY = 0;
 const HIT = 1;
@@ -93,6 +97,20 @@ export class GrandEngine {
   private readonly active = new Set<number>();
   /** Strike identity per sounding tone (router re-trigger support). */
   private readonly strikeIds = new Map<number, number>();
+  // TD-UI-010: physical tones decay on their own and the vendored model has
+  // no voice-end signal — estimate expiry per strike and sync the store via
+  // onToneExpired (same seam as Synth). Generous constant: cutting an
+  // audible bass tail would be an audible defect; a lingering highlight for
+  // the difference is the lesser wrong (pre-TD-UI-010 it lingered forever).
+  // Asymmetry vs Synth (deliberate, see pianoEngine.ts): ∞ Sustain does NOT
+  // suppress this — in Grand it only holds dampers (pedal), it cannot keep
+  // a physical string energized.
+  private readonly expiries = new ToneExpiryMap({
+    decayMs: GRAND_TONE_DECAY_MS,
+    onExpired: (midi) => this.expireTone(midi),
+  });
+  /** Router-installed store sync on natural tone expiry. */
+  onToneExpired: ((midi: number) => void) | null = null;
   private sustain = false;
   private loadPromise: Promise<void> | null = null;
   /** Incremented by dispose(); an in-flight load that finishes against a
@@ -284,6 +302,7 @@ export class GrandEngine {
     // and setSustain will early-return (pedal desync).
     this.active.clear();
     this.strikeIds.clear();
+    this.expiries.clearAll();
     this.sustain = false;
     // The fresh engine starts on vendored defaults — push current settings.
     this.pushVolume(usePianoStore.getState().masterVolume);
@@ -358,6 +377,7 @@ export class GrandEngine {
       [0, HIT, midi, speed],
     ]);
     this.active.add(midi);
+    this.expiries.arm(midi);
     if (config && typeof config === 'object' && 'strike' in config) {
       const strike = (config as { strike?: number }).strike;
       if (strike !== undefined) this.strikeIds.set(midi, strike);
@@ -377,6 +397,20 @@ export class GrandEngine {
     this.send([[0, UP, midi, 0]]);
     this.active.delete(midi);
     this.strikeIds.delete(midi);
+    this.expiries.clear(midi);
+  }
+
+  /** Natural decay expiry (TD-UI-010): the tone is dead — release the
+   *  worklet's key state too (UP; the decayed string is inaudible, and a
+   *  physically-held key whose tone expired must not leave the model
+   *  believing the key is still down), THEN clear engine state and sync the
+   *  store. Ordering matters: engine state must be gone before stopNote, or
+   *  a concurrent runEngineSync diff would resurrect the expired tone. */
+  private expireTone(midi: number): void {
+    this.send([[0, UP, midi, 0]]);
+    this.active.delete(midi);
+    this.strikeIds.delete(midi);
+    this.onToneExpired?.(midi);
   }
 
   setSustain(on: boolean): void {
@@ -434,6 +468,7 @@ export class GrandEngine {
     this.retunes.invalidate();
     this.active.clear();
     this.strikeIds.clear();
+    this.expiries.clearAll();
     this.sustain = false;
     // Allow a fresh load() after dispose.
     this.loadPromise = null;

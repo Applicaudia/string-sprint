@@ -11,10 +11,12 @@
 //   pedal (CC64). Synth sustain is per-tone via the `infiniteSustain` argument
 //   of playTone (the store drives each tone's flag) — its setSustain is a
 //   deliberate no-op. Safe because the app is monophonic today.
-// - Tone expiry: Synth expires tones naturally (onToneExpired → store sync).
-//   Grand tones decay physically but the engine's active set never clears
-//   them — an accepted gap tracked as TD-UI-010 (exit: expiry callback or
-//   timed clear + store sync).
+// - Tone expiry: both engines expire tones naturally and sync the store via
+//   onToneExpired → stopNote (TD-UI-010). Synth computes its envelope-driven
+//   expiry per tone; Grand estimates decay with a per-strike timer
+//   (ToneExpiryMap — the vendored model has no voice-end signal). Asymmetry:
+//   ∞ Sustain does NOT suppress Grand expiry — there it only holds dampers
+//   (pedal); it cannot keep a physical string energized.
 // - Engine handoff is a re-strike: Grand playTone sends KEY+HIT (a fresh
 //   hammer strike) and its init resets voices, so a held note handed across
 //   engines audibly re-attacks. Accepted and documented (m1-notes).
