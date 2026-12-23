@@ -87,6 +87,41 @@ async function fetchBytes(path: string): Promise<ArrayBuffer> {
 /** Live event tuple: [offset, type, midi, value] */
 type LiveEvent = [number, number, number, number];
 
+/** Per-note fitted tuning from the vendored model.json: `[midi, centsDev]`
+ *  rows (deviation from equal temperament, filtered to the 88 grand keys),
+ *  sorted ascending — the row order the vendored `interp` walks.
+ *  TD-UI-040: extracted from the already-fetched fit at load time so the
+ *  UI can show the FITTED pitch instead of ET math. */
+export type GrandTuningRows = Array<[number, number]>;
+
+export function tuningCentsRows(fit: { tuning?: unknown }): GrandTuningRows {
+  const rows = Array.isArray(fit.tuning) ? fit.tuning : [];
+  const out: GrandTuningRows = [];
+  for (const row of rows) {
+    if (!Array.isArray(row) || row.length < 2) continue;
+    const [midi, cents] = row as unknown[];
+    if (typeof midi !== 'number' || typeof cents !== 'number') continue;
+    if (midi < MIDI_A0 || midi > MIDI_C8) continue;
+    out.push([midi, cents]);
+  }
+  out.sort((a, b) => a[0] - b[0]);
+  return out;
+}
+
+/** Fitted tuning deviation at `midi` in cents — an exact mirror of the
+ *  vendored `voicing.mjs` `interp` (piecewise linear over the rows, clamped
+ *  at the table ends): the table is sparse (~50 rows over 21..108), so
+ *  midis BETWEEN rows play the interpolated value, not a row value. */
+export function fittedTuningCents(rows: GrandTuningRows, midi: number): number {
+  if (rows.length === 0) return 0;
+  if (rows.length === 1) return rows[0][1];
+  let j = 1;
+  while (j < rows.length - 1 && midi > rows[j][0]) j++;
+  const p = rows[j - 1];
+  const r = rows[j];
+  return p[1] + (r[1] - p[1]) * Math.min(1, Math.max(0, (midi - p[0]) / (r[0] - p[0])));
+}
+
 export class GrandEngine {
   private ctx: AudioContext | null = null;
   private node: AudioWorkletNode | null = null;
@@ -115,6 +150,18 @@ export class GrandEngine {
   });
   /** Router-installed store sync on natural tone expiry. */
   onToneExpired: ((midi: number) => void) | null = null;
+  /** Per-note fitted tuning rows (cents deviation from ET), extracted from
+   *  the fetched model.json at load time. Empty until load succeeds. */
+  private tuningRows: GrandTuningRows = [];
+
+  /** Fitted tuning deviation for `midi` in cents (piecewise-linear between
+   *  table rows, exactly what the engine plays). The engine actually plays
+   *  ET(440) + this + the key's cents offset (retune patch), so the UI
+   *  readout composes the same sum (TD-UI-040). */
+  fittedCents(midi: number): number {
+    return fittedTuningCents(this.tuningRows, midi);
+  }
+
   private sustain = false;
   private loadPromise: Promise<void> | null = null;
   /** Incremented by dispose(); an in-flight load that finishes against a
@@ -212,7 +259,9 @@ export class GrandEngine {
         validateBranchTable(new DataView(parameters));
         // The string fit runs on the main thread (player.mjs fallback path).
         // Cost measured in spike S5 (~196ms total load incl. fit).
-        const { d } = vendor.makeDSP(mechModule, vendor.scale, ctx.sampleRate, JSON.parse(fitText));
+        const fit = JSON.parse(fitText) as { tuning?: unknown };
+        this.tuningRows = tuningCentsRows(fit);
+        const { d } = vendor.makeDSP(mechModule, vendor.scale, ctx.sampleRate, fit);
         const img = vendor.mechanismImage(mechModule, d, ctx.sampleRate);
         const url = `${import.meta.env.BASE_URL}grand/grand-worklet.bundle.js?v=${__GRAND_ASSET_REVISION__}`;
         await ctx.audioWorklet.addModule(url);
