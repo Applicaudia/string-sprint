@@ -1,20 +1,21 @@
 import { describe, it, expect, vi } from 'vitest';
-import { GrandEngine } from '@/audio/grandEngine';
+import { GrandEngine, GrandRetuneCancelledError } from '@/audio/grandEngine';
 
 // TD-UI-010 engine-side expiry invariants. expireTone is private (accessed
 // via the standard vitest cast seam) — the tests exist to pin the ORDERING
 // and the worklet UP release, which the wiring-level tests can't see.
 
-interface ExpirySeam {
+interface EngineSeam {
   expireTone(midi: number): void;
+  handleRetuneFailure(err: Error): void;
   active: Set<number>;
   strikeIds: Map<number, number>;
   node: unknown;
   send(events: unknown[]): void;
 }
 
-function seam(engine: GrandEngine): ExpirySeam {
-  return engine as unknown as ExpirySeam;
+function seam(engine: GrandEngine): EngineSeam {
+  return engine as unknown as EngineSeam;
 }
 
 describe('GrandEngine tone expiry', () => {
@@ -54,5 +55,28 @@ describe('GrandEngine tone expiry', () => {
     expect(() => s.expireTone(60)).not.toThrow();
     expect(synced).toEqual([60]);
     expect(engine.isToneActive(60)).toBe(false);
+  });
+});
+
+describe('GrandEngine retune-failure filter (TD-UI-030)', () => {
+  it('expected cancellation is filtered out; real failures reach onRetuneFailed', () => {
+    const engine = new GrandEngine();
+    const s = seam(engine);
+    const failures: Error[] = [];
+    engine.onRetuneFailed = (err) => failures.push(err);
+
+    s.handleRetuneFailure(new GrandRetuneCancelledError('Grand retune cancelled by dispose'));
+    expect(failures).toHaveLength(0); // expected abort — never user-facing
+
+    s.handleRetuneFailure(new Error('worklet fallback'));
+    expect(failures).toHaveLength(1);
+    expect(failures[0].message).toBe('worklet fallback');
+  });
+
+  it('does nothing when no onRetuneFailed listener is installed', () => {
+    const engine = new GrandEngine();
+    const s = seam(engine);
+    expect(() => s.handleRetuneFailure(new Error('worklet fallback'))).not.toThrow();
+    expect(() => s.handleRetuneFailure(new GrandRetuneCancelledError('cancelled'))).not.toThrow();
   });
 });

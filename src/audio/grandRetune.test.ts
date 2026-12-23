@@ -271,4 +271,25 @@ describe('RetuneCoordinator (D11 serialization)', () => {
       errSpy.mockRestore();
     }
   });
+
+  it('a failed swap is forwarded to onFailed (TD-UI-030 surfacing)', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const d1 = deferred();
+      const failures: Error[] = [];
+      const c = new RetuneCoordinator(() => d1.promise, (err) => failures.push(err));
+      c.request(new Map([[69, 25]]));
+      d1.reject(new Error('worklet fallback'));
+      await settle();
+      expect(failures).toHaveLength(1);
+      expect(failures[0].message).toBe('worklet fallback');
+      // Success path must NOT fire onFailed.
+      const c2 = new RetuneCoordinator(() => Promise.resolve(), (err) => failures.push(err));
+      c2.request(new Map([[69, 25]]));
+      await settle();
+      expect(failures).toHaveLength(1);
+    } finally {
+      errSpy.mockRestore();
+    }
+  });
 });

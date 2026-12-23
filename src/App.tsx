@@ -43,6 +43,7 @@ export default function App() {
   const engine = usePianoStore((s) => s.engine);
   const grandState = usePianoStore((s) => s.grandState);
   const grandError = usePianoStore((s) => s.grandError);
+  const grandRetuneError = usePianoStore((s) => s.grandRetuneError);
 
   const sweepPhase = usePianoStore((s) => s.sweepPhase);
 
@@ -192,6 +193,16 @@ export default function App() {
         {grandError && (
           <div className="grand-error-notice" role="alert" data-testid="grand-error-notice">
             Grand engine unavailable: {grandError} — Synth engine active.
+          </div>
+        )}
+
+        {/* Grand retune failure (TD-UI-030) — non-fatal: the old node is
+            kept, the engine stays playable at the previous tuning. Cleared on
+            the next successful retune (any key-offset change) and on engine
+            / profile changes. */}
+        {grandRetuneError && (
+          <div className="grand-error-notice" role="status" data-testid="grand-retune-error-notice">
+            Retune failed: {grandRetuneError} — previous tuning kept. Adjust a key offset to retry.
           </div>
         )}
 

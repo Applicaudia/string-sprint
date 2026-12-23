@@ -143,6 +143,8 @@ vi.mock('@/audio/grandEngine', () => {
 
     onRetune: (() => void) | null = null;
 
+    onRetuneFailed: ((err: Error) => void) | null = null;
+
     onToneExpired: ((midi: number) => void) | null = null;
 
     isToneActive(midi: number): boolean {
@@ -159,6 +161,8 @@ vi.mock('@/audio/grandEngine', () => {
 interface FakeGrand {
   calls: string[];
   settleLoad: (err?: Error) => void;
+  onRetune: (() => void) | null;
+  onRetuneFailed: ((err: Error) => void) | null;
   onToneExpired: ((midi: number) => void) | null;
 }
 
@@ -232,6 +236,30 @@ describe('grand tone expiry wiring (TD-UI-010)', () => {
     // Bookkeeping goes with the tone — no stale held/deferred entries.
     expect(s.heldKeys.has(60)).toBe(false);
     expect(s.pedalDeferred.has(60)).toBe(false);
+  });
+});
+
+describe('grand retune-failure surfacing (TD-UI-030)', () => {
+  let f: Fixture;
+  beforeEach(async () => {
+    f = await fresh();
+  });
+
+  it('onRetuneFailed surfaces in the store as a non-fatal notice', async () => {
+    await enterReadyGrand(f);
+    f.last()!.onRetuneFailed?.(new Error('worklet fallback'));
+    expect(f.store.getState().grandRetuneError).toBe('worklet fallback');
+    // Non-fatal: engine stays Grand + ready.
+    expect(f.store.getState().engine).toBe('grand');
+    expect(f.store.getState().grandState).toBe('ready');
+  });
+
+  it('a successful retune (onRetune) clears a stale notice + re-syncs', async () => {
+    await enterReadyGrand(f);
+    f.last()!.onRetuneFailed?.(new Error('worklet fallback'));
+    expect(f.store.getState().grandRetuneError).toBe('worklet fallback');
+    f.last()!.onRetune?.();
+    expect(f.store.getState().grandRetuneError).toBeNull();
   });
 });
 

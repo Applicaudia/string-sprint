@@ -48,8 +48,15 @@ export function getGrandEngine(): GrandEngine {
   if (!grand) {
     grand = new GrandEngine();
     // Retune clears voices — the router re-strikes held store tones
-    // through the same diff path as an engine handoff.
-    grand.onRetune = () => runEngineSync();
+    // through the same diff path as an engine handoff, and the recovery
+    // clears a stale retune-failure notice (TD-UI-030).
+    grand.onRetune = () => {
+      usePianoStore.getState().grandRetuneRecovered();
+      runEngineSync();
+    };
+    // A failed retune keeps the old node — surface the reason as a non-fatal
+    // notice instead of console-only silence (TD-UI-030).
+    grand.onRetuneFailed = (err) => usePianoStore.getState().grandRetuneFailed(err.message);
     // Physical decay expiry (TD-UI-010): sync the store when a Grand tone's
     // estimated decay completes — same seam as the Synth wiring above.
     grand.onToneExpired = (midi) => usePianoStore.getState().stopNote(midi);

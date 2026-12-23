@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { usePianoStore } from '@/store/pianoStore';
 
 // Store-level engine-selection contract (M1 design P2/P3/P9). The Grand pick
@@ -10,6 +10,7 @@ function reset() {
     engine: 'synth',
     grandState: 'idle',
     grandError: null,
+    grandRetuneError: null,
     tuningSimPhase: 'idle',
     sweepPhase: 'idle',
     activeTones: new Map(),
@@ -124,5 +125,49 @@ describe('Grand sub-A0 guard', () => {
     usePianoStore.setState({ selectedKeyId: 15 });
     usePianoStore.getState().setEngine('grand');
     expect(usePianoStore.getState().selectedKeyId).toBe(21);
+  });
+});
+
+describe('retune-failure notice state (TD-UI-030)', () => {
+  beforeEach(() => {
+    usePianoStore.getState().setGrandAvailable(true);
+  });
+
+  beforeEach(reset);
+
+  it('grandRetuneFailed sets the notice only while Grand is active', () => {
+    usePianoStore.getState().grandRetuneFailed('swap boom');
+    expect(usePianoStore.getState().grandRetuneError).toBeNull(); // engine = synth
+    usePianoStore.getState().setEngine('grand');
+    usePianoStore.getState().grandRetuneFailed('swap boom');
+    expect(usePianoStore.getState().grandRetuneError).toBe('swap boom');
+  });
+
+  it('a stale retune notice does not outlive an engine change', () => {
+    usePianoStore.getState().setEngine('grand');
+    usePianoStore.getState().grandRetuneFailed('swap boom');
+    expect(usePianoStore.getState().grandRetuneError).toBe('swap boom');
+    usePianoStore.getState().setEngine('synth');
+    expect(usePianoStore.getState().grandRetuneError).toBeNull();
+  });
+
+  it('grandLoadFailed (leave-Grand fallback) clears the retune notice too', () => {
+    usePianoStore.getState().setEngine('grand');
+    usePianoStore.getState().grandRetuneFailed('swap boom');
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      usePianoStore.getState().grandLoadFailed('payload fetch failed');
+    } finally {
+      errSpy.mockRestore();
+    }
+    expect(usePianoStore.getState().engine).toBe('synth');
+    expect(usePianoStore.getState().grandRetuneError).toBeNull();
+  });
+
+  it('grandRetuneRecovered clears the notice', () => {
+    usePianoStore.getState().setEngine('grand');
+    usePianoStore.getState().grandRetuneFailed('swap boom');
+    usePianoStore.getState().grandRetuneRecovered();
+    expect(usePianoStore.getState().grandRetuneError).toBeNull();
   });
 });

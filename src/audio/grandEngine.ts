@@ -26,6 +26,10 @@ import fitUrl from '@/vendor/grand/src/audio/model.json?url';
 // Estimated physical decay window after a strike (TD-UI-010).
 const GRAND_TONE_DECAY_MS = 60_000;
 
+/** Expected retune abort (dispose/engine exit won the race) — not a user
+ *  facing failure; the router filters it out of the retune-error notice. */
+export class GrandRetuneCancelledError extends Error {}
+
 const KEY = 0;
 const HIT = 1;
 const UP = 2;
@@ -132,10 +136,15 @@ export class GrandEngine {
   private mechImage: MechImage | null = null;
   // Retune serialization (D11): latest-wins, never drops — see
   // RetuneCoordinator in grandRetune.ts.
-  private readonly retunes = new RetuneCoordinator((effective) => this.doSwap(effective));
+  private readonly retunes = new RetuneCoordinator((effective) => this.doSwap(effective), (err) =>
+    this.handleRetuneFailure(err),
+  );
   /** Fired after a successful retune swap: engine voices were cleared, so
    *  the router re-strikes held store tones (runEngineSync). */
   onRetune: (() => void) | null = null;
+  /** TD-UI-030: fired on a retune swap failure (old node kept — the engine
+   *  stays playable at the previous tuning). */
+  onRetuneFailed: ((err: Error) => void) | null = null;
 
   get isLoaded(): boolean {
     return this.node !== null;
@@ -272,6 +281,14 @@ export class GrandEngine {
     this.retunes.request(centsByMidi);
   }
 
+  /** Coordinator onFailed seam (TD-UI-030): expected aborts (dispose won the
+   *  race) are not user-facing failures — only real swap failures reach
+   *  onRetuneFailed. */
+  private handleRetuneFailure(err: Error): void {
+    if (err instanceof GrandRetuneCancelledError) return;
+    this.onRetuneFailed?.(err);
+  }
+
   /** Build a fresh node from patched parameters and swap it in (D11 order:
    *  build → connect → ack → dispose old). Called only by the coordinator;
    *  on success the voices are gone (D10 bookkeeping clear + onRetune). */
@@ -293,7 +310,7 @@ export class GrandEngine {
       // silent return) so the coordinator leaves its applied-state untouched.
       fresh.port.postMessage({ type: 'dispose' });
       fresh.disconnect();
-      throw new Error('Grand retune cancelled by dispose');
+      throw new GrandRetuneCancelledError('Grand retune cancelled by dispose');
     }
     const old = this.node;
     this.node = fresh;

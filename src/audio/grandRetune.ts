@@ -112,7 +112,13 @@ export class RetuneCoordinator {
    *  touch the flags of a newer request (or a fresh engine generation). */
   private seq = 0;
 
-  constructor(private readonly doSwap: (effective: Map<number, number>) => Promise<void>) {}
+  constructor(
+    private readonly doSwap: (effective: Map<number, number>) => Promise<void>,
+    /** TD-UI-030: every doSwap rejection is forwarded here (the old node is
+     *  kept and the console.error stays); callers decide what is user-facing
+     *  (the engine filters its own expected cancellation). */
+    private readonly onFailed?: (err: Error) => void,
+  ) {}
 
   /** The currently applied non-zero offsets (null/empty = pristine). */
   get appliedCents(): Map<number, number> | null {
@@ -159,6 +165,7 @@ export class RetuneCoordinator {
       .catch((err: Error) => {
         // Old node kept — never leave a dead engine (D11 fallback path).
         console.error('Grand retune failed:', err);
+        this.onFailed?.(err);
       })
       .finally(() => {
         // A swap invalidated by dispose/engine exit must not clobber the

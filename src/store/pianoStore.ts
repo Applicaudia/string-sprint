@@ -49,6 +49,11 @@ interface PianoState {
   grandState: GrandEngineState;
   /** Human-readable reason for the last Grand load failure (null otherwise). */
   grandError: string | null;
+  /** TD-UI-030: reason for the last Grand RETUNE failure (null otherwise).
+   *  A failed retune keeps the old node — the engine stays playable, so this
+   *  is a non-fatal notice, not the grandError fallback path. Cleared on the
+   *  next successful retune and on engine/profile changes. */
+  grandRetuneError: string | null;
   /** M4 D16/D18 capability probe result (wasm SIMD + AudioWorklet + secure
    *  context). null = not probed yet; false = probe failed (Grand option
    *  hidden, setEngine('grand') refused). Payload LOAD failures do NOT
@@ -131,6 +136,7 @@ const DEFAULT_PIANO_STATE: PianoState = {
   engine: 'synth',
   grandState: 'idle',
   grandError: null,
+  grandRetuneError: null,
   grandAvailable: null,
   referenceFreq: 440,
   activeProfile: PIANO_PROFILE_NAMES.UPRIGHT,
@@ -178,6 +184,10 @@ interface PianoActions {
   /** Router callbacks for the async Grand payload load. */
   grandLoadSucceeded: () => void;
   grandLoadFailed: (message: string) => void;
+  /** TD-UI-030: non-fatal retune-failure notice (old node kept, engine
+   *  playable); cleared by grandRetuneRecovered on the next success. */
+  grandRetuneFailed: (message: string) => void;
+  grandRetuneRecovered: () => void;
   /** Capability probe result (grandCapability.ts), injected once at app
    *  start; tests inject directly. */
   setGrandAvailable: (available: boolean) => void;
@@ -346,13 +356,14 @@ export const usePianoStore = create<PianoStore>()((set, get) => ({
         engine,
         grandState: 'loading',
         grandError: null,
+        grandRetuneError: null,
         activeTones,
         heldKeys,
         pedalDeferred,
         ...(clampedSelection !== selectedKeyId ? { selectedKeyId: clampedSelection } : {}),
       });
     } else {
-      set({ engine, grandState: 'idle', grandError: null });
+      set({ engine, grandState: 'idle', grandError: null, grandRetuneError: null });
     }
   },
 
@@ -364,7 +375,21 @@ export const usePianoStore = create<PianoStore>()((set, get) => ({
   grandLoadFailed: (message: string) => {
     if (get().engine !== 'grand') return;
     // Graceful fallback: Synth stays usable, reason surfaces in the UI.
-    set({ engine: 'synth', grandState: 'error', grandError: message });
+    // Leaving Grand always clears the retune notice too (TD-UI-030).
+    set({ engine: 'synth', grandState: 'error', grandError: message, grandRetuneError: null });
+  },
+
+  /** TD-UI-030: a failed retune keeps the old node (engine playable) — the
+   *  reason surfaces as a non-fatal inline notice, cleared on the next
+   *  successful retune. */
+  grandRetuneFailed: (message: string) => {
+    if (get().engine !== 'grand') return;
+    set({ grandRetuneError: message });
+  },
+
+  grandRetuneRecovered: () => {
+    if (get().grandRetuneError === null) return;
+    set({ grandRetuneError: null });
   },
   setGrandAvailable: (available: boolean) => {
     set({ grandAvailable: available });
@@ -377,8 +402,8 @@ export const usePianoStore = create<PianoStore>()((set, get) => ({
     // grandError always clears: a stale failure banner must not outlive the
     // session that caused it.
     const engineReset: Partial<PianoState> = get().engine === 'grand'
-      ? { engine: 'synth', grandState: 'idle', grandError: null }
-      : { grandError: null };
+      ? { engine: 'synth', grandState: 'idle', grandError: null, grandRetuneError: null }
+      : { grandError: null, grandRetuneError: null };
     if (useCustomProfile) {
       const bProfile = generateProfile(DEFAULT_RIGAUD_PARAMS[name]);
       set({
