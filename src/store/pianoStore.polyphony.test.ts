@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { AUDIO_CONFIG, ToneConfig } from '@/types';
 import { usePianoStore } from './pianoStore';
 
-// Epic: Optional Polyphony (docs/plan-for-polyphony.md) — P1 store core.
+// Epic: Optional Polyphony (docs/archive/plans/plan-for-polyphony.md) — P1 store core.
 // Multi-key test matrix: N-key strike, re-strike identity across 2 keys,
 // cap eviction order, pedal-defer with N keys, ghost invariant, engine
 // switch filter with N tones.

@@ -74,7 +74,12 @@ The audio engine uses Web Audio API with custom synthesis:
 - **Partial-based synthesis**: Each note uses multiple harmonic partials
 - **B-coefficient stretching**: Piano-specific stretch curves via B-coefficients
 - **ADSR envelopes**: Attack/decay/sustain/release for realistic sound
-- **Multi-note polyphony**: Up to 4 simultaneous tones
+- **Multi-note polyphony**: `MAX_POLYPHONY = 16` voices (optional "Polyphonic"
+  checkbox, default OFF = monophonic). Under the flag, physical `playNote` is
+  additive with oldest-strike-seq eviction; programmatic sources
+  (`playCustomTone`/sweep/bassline/jog) keep exclusive whole-map semantics.
+  Synth poly gain staging scales master by `volume/max(1, voices)` — never
+  bypass it for new tone paths. Epic: `docs/archive/plans/plan-for-polyphony.md`.
 
 See `src/audio/audioEngine.ts` for implementation.
 
