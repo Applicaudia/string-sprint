@@ -34,6 +34,39 @@ type SequenceMod = typeof import('@/vendor/grand/src/audio/sequence.mjs');
 
 type MechImage = ReturnType<ImageMod['mechanismImage']>;
 
+// TD-UI-060: the SW registers on window load; on the FIRST visit it may not
+// control the page yet when a fast user enters Grand. Any payload fetch that
+// bypasses an unclaimed SW never reaches the workbox runtime caches (they
+// live in the SW), so offline re-entry would fail even though the fetch
+// itself succeeded. Wait (bounded) for controller control before the
+// payload fetches; skip entirely when the page has no register-sw script
+// (dev server / non-PWA serving — controller would never arrive). Loads
+// after the first always have a controller already and return immediately.
+const SW_CONTROL_TIMEOUT_MS = 5_000;
+
+async function waitForServiceWorkerControl(): Promise<void> {
+  if (!('serviceWorker' in navigator)) return;
+  if (!document.querySelector('script[id="vite-plugin-pwa:register-sw"]')) return;
+  if (navigator.serviceWorker.controller) return;
+  await new Promise<void>((resolve) => {
+    const done = (timedOut: boolean) => () => {
+      clearTimeout(timer);
+      navigator.serviceWorker.removeEventListener('controllerchange', controllerArrived);
+      if (timedOut) {
+        // Proceed uncontrolled: payload fetches bypass the SW runtime caches,
+        // so offline re-entry will miss them. Diagnosable, not silent.
+        console.warn(
+          `Grand: no service worker control after ${SW_CONTROL_TIMEOUT_MS}ms — fetching payload anyway; offline cache may miss it.`,
+        );
+      }
+      resolve();
+    };
+    const controllerArrived = done(false);
+    const timer = setTimeout(done(true), SW_CONTROL_TIMEOUT_MS);
+    navigator.serviceWorker.addEventListener('controllerchange', controllerArrived);
+  });
+}
+
 async function fetchBytes(path: string): Promise<ArrayBuffer> {
   // ?v=<content revision> keys the SW runtime cache per engine build — a
   // re-vendored binary gets a fresh cache entry instead of serving a stale
@@ -111,6 +144,9 @@ export class GrandEngine {
     if (this.loadPromise) return this.loadPromise;
     const gen = this.loadGen;
     this.loadPromise = (async () => {
+      // First-visit SW race (TD-UI-060): never fetch the payload before the
+      // page is under SW control, or the runtime cache misses these bytes.
+      await waitForServiceWorkerControl();
       // Dynamic imports: vendored fit machinery + JSON stay out of the
       // initial bundle (see file header).
       const [voicing, image, scaleMod, sequenceMod, mechanismBytes, luneCode, parameters, fitText] =
